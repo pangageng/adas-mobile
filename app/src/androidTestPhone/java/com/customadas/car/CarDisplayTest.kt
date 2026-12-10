@@ -166,15 +166,18 @@ class CarDisplayTest {
     // ---------- 3. Sesi mobil + layar HP mati ----------
 
     @Test fun c1_session_marksCarActive_andStopsCleanly() {
-        val carCtx = TestCarContext.createCarContext(ctx)
-        val session = AdasSession()
-        val ctrl = SessionController(session, carCtx, Intent())
-        instr.runOnMainSync { ctrl.moveToState(Lifecycle.State.CREATED) }
-        note("sesi mobil dibuat: carActive=${AdasService.carActive}")
-        assertTrue(AdasService.carActive)
-        instr.runOnMainSync { ctrl.moveToState(Lifecycle.State.DESTROYED) }
-        note("sesi mobil diakhiri: carActive=${AdasService.carActive}")
-        assertTrue(!AdasService.carActive)
+        var created = false
+        var destroyed = true
+        instr.runOnMainSync {   // Session/Lifecycle hanya boleh di main thread (seperti di host Android Auto)
+            val ctrl = SessionController(AdasSession(), TestCarContext.createCarContext(ctx), Intent())
+            ctrl.moveToState(Lifecycle.State.CREATED)
+            created = AdasService.carActive
+            ctrl.moveToState(Lifecycle.State.DESTROYED)
+            destroyed = AdasService.carActive
+        }
+        note("sesi mobil dibuat: carActive=$created; sesi diakhiri: carActive=$destroyed")
+        assertTrue("sesi mobil tidak menandai carActive", created)
+        assertTrue("carActive tetap true setelah mobil diputus", !destroyed)
     }
 
     @Test fun c2_phoneScreenOff_keepsCameraDetectionAndCarView() {
