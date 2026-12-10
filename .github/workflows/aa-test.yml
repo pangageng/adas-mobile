@@ -11,6 +11,8 @@ on:
       - "scripts/aa_emulator_test.sh"
       - "app/src/androidTestPhone/**"
       - "app/src/phone/**"
+      - "app/src/main/java/com/customadas/service/**"
+      - "app/src/main/java/com/customadas/render/**"
 
 permissions:
   contents: write
