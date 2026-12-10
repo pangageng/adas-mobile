@@ -20,7 +20,8 @@ Rules that hold for every job, in brief:
 - **Vendor files** (F-Vision `.so` / `.dat`) come only from the owner's own devices and are never downloaded,
   uploaded, shared or committed. Read pulled APKs only with `python -I scripts/setup_vendor.py`.
 - **No identifiers in public files or issues:** serial numbers, IMEI, Wi-Fi names, IP addresses, locations.
-- **Do not weaken the build to make it pass:** `armeabi-v7a` only, `minSdk` 26, tests stay on, vendor checks stay on.
+- **Do not weaken the build to make it pass:** `armeabi-v7a` only for the `headunit` flavor, `minSdk` 26, tests stay on, vendor checks stay on.
+- **ADAS Mobile (`phone` flavor)**: HP Android di dasbor + Android Auto, lihat §11. Hanya flavor ini yang boleh `arm64-v8a`.
 
 ---
 
@@ -54,7 +55,8 @@ android {
     }
 }
 ```
-**LARANGAN**: Menambahkan `arm64-v8a` di `abiFilters`, menambahkan dependency yang hanya menyediakan `arm64-v8a`.
+**LARANGAN**: Menambahkan `arm64-v8a` di `abiFilters` flavor `headunit`, menambahkan dependency yang hanya menyediakan `arm64-v8a`.
+Flavor `phone` (ADAS Mobile, §11) sengaja `arm64-v8a` + `armeabi-v7a` dan tidak pernah membawa pustaka vendor.
 
 ### 2.2 Kontrak JNI vendor
 Nama package/class JNI ditentukan oleh **pustaka native F-Vision**, bukan oleh kita. Kelas shim Java di
@@ -935,3 +937,28 @@ Permintaan pengguna: fitur 1–4 dari usulan (lampu lalu lintas, data OBD, kamer
   native vendor (`CameraPreviewView`) tidak bisa di dalam Pengaturan. Dijaga `CalibOverlayTest`. Diuji di TS10s
   (parkir): gambar & garis tampil, tarik horizon jalan, tanpa crash.
 - Uji perangkat nanti: warna lampu dengan `session_view.py` pada rekaman persimpangan (siang/malam), OBD dengan ELM327 nyata (PID didukung?), Camera2 di head unit tanpa F-Vision / kamera USB yang dikenali sistem.
+
+---
+
+## 11. ADAS Mobile — flavor `phone` (2026-12-10) — belum diuji di perangkat
+
+Satu kode, dua flavor (`app/build.gradle.kts`, dimensi `target`):
+
+| Flavor | ID paket | ABI | Untuk |
+|---|---|---|---|
+| `headunit` (default) | `com.customadas.teslakw` | armeabi-v7a | Lajur asli: head unit + dashcam F-Vision |
+| `phone` | `com.adasmobile.app` | arm64-v8a + armeabi-v7a | HP di dudukan dasbor, kamera belakang; opsional Android Auto |
+
+`BuildConfig.PHONE` membedakan perilaku di kode bersama. APK: `app/build/outputs/apk/<flavor>/<buildType>/`.
+CI mengunggah APK `phone` debug sebagai artifact `adas-mobile-phone-debug`.
+
+| Bagian | File | Catatan |
+|---|---|---|
+| Lajur tanpa vendor | `adas/LaneDetector.kt`, `adas/LaneDeparture.kt`, `adas/VisionLaneAdas.kt`, `AdasPipeline` | dipakai bila libAdasLib tidak termuat. Kandidat cat per baris (lebih terang dari aspal di kedua sisi sejauh 0,1·(y−horizon)), Hough (titik hilang x ±10 %, posisi lateral X 0,1 m; kemiringan = X / tinggi kamera), kuadrat terkecil, EMA, kredibel setelah 3 frame. Keluaran berformat `AdasResult` vendor → fusion, 3D, horizon otomatis, suara LDW tidak berubah. LDW: jarak roda ke garis < 0 / 0,15 / 0,30 m (sensitivitas), ≥ `ldwMinVelocity` (lantai 15 km/h), sekali per keluar lajur. Dijaga `LaneDetectorTest` (jalan sintetis) |
+| Pemantau jarak | `PerceptionFusion.ttcAlert` | kendaraan di lajur ego dengan jarak waktu < 0,8 s pada ≥ 40 km/h → FCW waspada ("jaga jarak"), walau tidak mendekat. Berlaku di kedua flavor |
+| Dudukan HP | `util/PhoneMount.kt`, `AdasService.checkPhoneMount`, `Camera2Source.lensHfovDeg` | selama belum dikalibrasi manual: HFOV dari karakteristik lensa Camera2, horizon dari sudut menunduk (accelerometer, hanya saat < 3 km/h); orientasi activity dikunci landscape (`src/phone/AndroidManifest.xml`) |
+| Android Auto | `src/phone/java/com/customadas/car/` (`AdasCarAppService`, `AdasNavScreen`, `CarSurfaceRenderer`) | Car App Library 1.7.0, kategori NAVIGATION (satu-satunya yang boleh menggambar di surface). `BirdEyeRenderer` yang sama digambar di thread EGL sendiri ke surface mobil; area terlihat dari host → `lensShiftX`. Kartu belokan dari `NavigationManager` Lajur (OSM / Google Maps / Waze), selain itu status ADAS (REM! / Jaga jarak / Keluar lajur + kecepatan + jarak mobil depan). Video kamera TIDAK pernah dikirim ke mobil. Host validator: semua host di build debug, daftar contoh Google di rilis |
+
+- Tanpa Android Auto, tampilan 3D + HUD tetap di layar HP (MainActivity sama seperti head unit).
+- Uji nanti: deteksi lajur pada rekaman jalan Indonesia (garis pudar, marka putus-putus, malam, hujan), suhu HP saat
+  kamera + YOLO + render jalan bersamaan, Android Auto di head unit nyata dan Desktop Head Unit (DHU).

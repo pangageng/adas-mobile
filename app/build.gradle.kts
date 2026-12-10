@@ -49,10 +49,6 @@ android {
         versionCode = 26
         versionName = "1.10.0"
 
-        ndk {
-            // HANYA 32-bit! TS10s = Unisoc UIS7862 + library F-Vision hanya armeabi-v7a
-            abiFilters += listOf("armeabi-v7a")
-        }
 
         externalNativeBuild {
             cmake {
@@ -75,6 +71,33 @@ android {
                 keyAlias = signingProps.getProperty("keyAlias")
                 keyPassword = signingProps.getProperty("keyPassword")
             }
+        }
+    }
+
+    // ADAS Mobile: dua target dari satu kode.
+    //  - headunit: Lajur asli untuk head unit + dashcam F-Vision (32-bit saja, ID paket lama, aturan AGENTS.md §2.1).
+    //  - phone   : HP Android di dasbor + Android Auto. Tanpa pustaka vendor (lajur dari LaneDetector sendiri),
+    //              arm64-v8a + armeabi-v7a, ID paket sendiri sehingga bisa terpasang berdampingan dengan Lajur.
+    flavorDimensions += "target"
+    productFlavors {
+        create("headunit") {
+            dimension = "target"
+            isDefault = true
+            ndk {
+                // HANYA 32-bit! TS10s = Unisoc UIS7862 + library F-Vision hanya armeabi-v7a
+                abiFilters += listOf("armeabi-v7a")
+            }
+            buildConfigField("boolean", "PHONE", "false")
+        }
+        create("phone") {
+            dimension = "target"
+            applicationId = "com.adasmobile.app"
+            versionNameSuffix = "-phone"
+            ndk {
+                // HP modern banyak yang hanya 64-bit; v7a untuk HP lama
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
+            buildConfigField("boolean", "PHONE", "true")
         }
     }
 
@@ -165,6 +188,10 @@ dependencies {
 
     // v0.9: panel peta OSM (Java murni, tanpa native -> aman untuk armeabi-v7a)
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+
+    // Android Auto (Car App Library, kategori navigasi) — hanya build HP
+    "phoneImplementation"("androidx.car.app:app:1.7.0")
+    "phoneImplementation"("androidx.car.app:app-projected:1.7.0")
 
     testImplementation("junit:junit:4.13.2")
     // org.json asli untuk unit test (android.jar hanya berisi stub)

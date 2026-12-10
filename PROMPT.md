@@ -118,7 +118,7 @@ Follow the ground rules below for the whole session.
 
 ## 6. Install and first run
 
-- `adb -s <serial> install -r -g app/build/outputs/apk/debug/app-debug.apk`
+- `adb -s <serial> install -r -g app/build/outputs/apk/headunit/debug/app-headunit-debug.apk`
   (or `scripts/install.ps1 -Device <serial>` / `scripts/install.sh <serial>`).
 - **Tier 2:** if the probe listed a stock dashcam app as running, ask me which I prefer:
   (a) stop it for now — `am force-stop <package>`; it may start again by itself when the dashcam reconnects —

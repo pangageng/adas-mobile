@@ -116,7 +116,7 @@ unit. Patuhi aturan dasar di bawah selama sesi ini. Jawab saya dalam Bahasa Indo
 
 ## 6. Pasang dan jalankan pertama kali
 
-- `adb -s <serial> install -r -g app/build/outputs/apk/debug/app-debug.apk`
+- `adb -s <serial> install -r -g app/build/outputs/apk/headunit/debug/app-headunit-debug.apk`
   (atau `scripts/install.ps1 -Device <serial>` / `scripts/install.sh <serial>`).
 - **Tingkat 2:** bila probe menunjukkan app dashcam bawaan sedang jalan, tanyakan pilihan saya:
   (a) hentikan untuk sekarang — `am force-stop <paket>`; app itu bisa menyala sendiri saat dashcam tersambung ulang —

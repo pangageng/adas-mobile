@@ -65,23 +65,36 @@ jobs:
       - name: Unit tests and debug build
         run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
 
-      - name: Fail if the APK contains vendor libraries
+      - name: Fail if an APK contains vendor libraries
         run: |
           set -e
-          apk=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
-          echo "Checking $apk"
-          listing=$(unzip -Z1 "$apk")
           bad=0
-          for f in lib/armeabi-v7a/libAdasLib.so lib/armeabi-v7a/libuvccamera-lib.so \
-                   assets/adas/2102136405363718.dat assets/adas/210213640546278.dat; do
-            if printf '%s\n' "$listing" | grep -qxF "$f"; then
-              echo "::error::APK contains vendor file $f"; bad=1
-            fi
+          for apk in app/build/outputs/apk/headunit/debug/*.apk app/build/outputs/apk/phone/debug/*.apk; do
+            echo "Checking $apk"
+            listing=$(unzip -Z1 "$apk")
+            for f in libAdasLib.so libuvccamera-lib.so 2102136405363718.dat 210213640546278.dat; do
+              if printf '%s\n' "$listing" | grep -q "/$f\$"; then
+                echo "::error::$apk contains vendor file $f"; bad=1
+              fi
+            done
           done
-          if printf '%s\n' "$listing" | grep -q '^lib/arm64-v8a/'; then
-            echo "::error::APK contains arm64-v8a libraries (project is armeabi-v7a only)"; bad=1
+          # Head unit build stays 32-bit only (AGENTS.md §2.1); the phone build adds arm64-v8a on purpose.
+          hu=$(unzip -Z1 app/build/outputs/apk/headunit/debug/*.apk)
+          ph=$(unzip -Z1 app/build/outputs/apk/phone/debug/*.apk)
+          if printf '%s\n' "$hu" | grep -q '^lib/arm64-v8a/'; then
+            echo "::error::headunit APK contains arm64-v8a libraries (head unit build is armeabi-v7a only)"; bad=1
+          fi
+          if ! printf '%s\n' "$ph" | grep -q '^lib/arm64-v8a/'; then
+            echo "::error::phone APK has no arm64-v8a libraries"; bad=1
           fi
           exit $bad
+
+      - name: Upload phone APK (ADAS Mobile)
+        uses: actions/upload-artifact@v4
+        with:
+          name: adas-mobile-phone-debug
+          path: app/build/outputs/apk/phone/debug/*.apk
+          retention-days: 30
 
       - name: Upload test reports
         if: failure()

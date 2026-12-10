@@ -697,7 +697,8 @@ private fun problems(s: HudState): List<Pair<String, Color>> {
     val out = ArrayList<Pair<String, Color>>(6)
     if (s.demoMode) out += "DEMO" to HudBlue
     else if (s.replayInfo.isNotEmpty()) out += "REPLAY" to HudBlue
-    if (s.adasEnabled && s.adasState != AdasEngine.State.READY) out += "ADAS" to adasColor(s)
+    // ADAS Mobile: tanpa pustaka vendor, lajur berasal dari LaneDetector sendiri → bukan masalah
+    if (s.adasEnabled && s.adasState != AdasEngine.State.READY && !com.customadas.BuildConfig.PHONE) out += "ADAS" to adasColor(s)
     if (!s.demoMode && s.replayInfo.isEmpty() && s.cameraStatus != FVisionCamera.Status.STREAMING) out += tr("Camera", "Kamera") to cameraColor(s)
     if (!s.demoMode && s.replayInfo.isEmpty() && s.speedSource != "OBD" && !s.gpsFix) out += "GPS" to HudAmber
     if (s.thermalLevel != ThermalMonitor.Level.NORMAL) {
@@ -1081,7 +1082,9 @@ private fun StatusPanel(state: HudState, modifier: Modifier) {
             AdasEngine.State.READY -> tr("LICENSE OK (verify=1)", "LISENSI OK (verify=1)") to HudGreen
             AdasEngine.State.UNLICENSED -> tr("LICENSE REJECTED", "LISENSI DITOLAK") + " (verify=${state.verifyResult})" to HudRed
             AdasEngine.State.NO_LICENSE_DATA -> tr("LICENSE NOT SET", "LISENSI BELUM DISET") to HudRed
-            AdasEngine.State.LIB_LOAD_FAILED -> tr("libAdasLib FAILED TO LOAD", "libAdasLib GAGAL LOAD") to HudRed
+            AdasEngine.State.LIB_LOAD_FAILED ->
+                if (com.customadas.BuildConfig.PHONE) tr("LANES: built-in detector", "LAJUR: detektor bawaan") to HudGreen
+                else tr("libAdasLib FAILED TO LOAD", "libAdasLib GAGAL LOAD") to HudRed
             AdasEngine.State.INIT_FAILED -> tr("ADAS INIT FAILED", "ADAS INIT GAGAL") to HudRed
             AdasEngine.State.NOT_INITIALIZED -> tr("ADAS starting…", "ADAS memulai…") to HudAmber
         }

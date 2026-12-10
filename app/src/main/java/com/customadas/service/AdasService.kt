@@ -63,7 +63,9 @@ class AdasService : Service() {
             if (level != prev) Log.w(TAG, "Termal $prev -> $level (%.1f°C)".format(tempC))
             app.nav.allowNetwork = !level.lowPoly
             checkAutoHorizon()
+            checkPhoneMount()
         }
+        if (com.customadas.BuildConfig.PHONE) phoneMount.start()
         app.recorder.start()
         // v1.2: satu suara bersama — peringatan (AssistCenter) memotong suara navigasi
         val v = Voice(this).also { voice = it }
@@ -72,6 +74,32 @@ class AdasService : Service() {
         running = true
         widgets = WidgetUpdater(app).also { it.start() }
         Log.i(TAG, "Service mulai")
+    }
+
+    private val phoneMount by lazy { com.customadas.util.PhoneMount(this) }
+
+    /**
+     * ADAS Mobile: selama belum dikalibrasi manual, ikuti sudut dudukan HP (sensor gravitasi, saat mobil diam)
+     * dan HFOV lensa kamera HP. Tiap ~2 s, hanya bila berubah cukup besar.
+     */
+    private fun checkPhoneMount() {
+        if (!com.customadas.BuildConfig.PHONE) return
+        val p = app.pipeline
+        val cal = app.calibration.current()
+        if (cal.isCalibrated || p.demoMode || p.replay.isRunning) return
+        if (p.camera !== p.androidCamera) return
+        var next = cal
+        val hf = p.androidCamera.lensHfovDeg
+        if (!hf.isNaN() && hf in 40f..140f && kotlin.math.abs(hf - cal.hfovDeg) > 1f) next = next.copy(hfovDeg = hf)
+        val pitch = phoneMount.pitchRad()
+        if (!pitch.isNaN() && app.speed.currentKmh < 3f) {
+            val hy = com.customadas.util.PhoneMount.horizonY(pitch, next)
+            if (kotlin.math.abs(hy - next.horizonY) > 0.01f) next = next.copy(horizonY = hy)
+        }
+        if (next != cal) {
+            Log.i(TAG, "Dudukan HP: HFOV %.0f° horizon %.3f".format(next.hfovDeg, next.horizonY))
+            app.calibration.update(next)
+        }
     }
 
     private val horizonApplier = HorizonAutoApplier()
@@ -104,6 +132,7 @@ class AdasService : Service() {
 
     override fun onDestroy() {
         running = false
+        if (com.customadas.BuildConfig.PHONE) phoneMount.stop()
         widgets?.stop()
         widgets = null
         app.assist.stop()

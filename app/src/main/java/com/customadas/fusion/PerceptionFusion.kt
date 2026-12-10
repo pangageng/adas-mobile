@@ -315,7 +315,12 @@ class PerceptionFusion {
             val closingMs = -o.relativeSpeedKmh / 3.6f
             if (o.distanceM < CRITICAL_DIST_M) {
                 level = 2
-            } else if (closingMs > 0.5f) {
+            } else if (egoSpeedKmh >= HEADWAY_MIN_KMH && isVehicle(o.classId) &&
+                o.distanceM / (egoSpeedKmh / 3.6f) < HEADWAY_WARN_S) {
+                // ADAS Mobile: pemantau jarak (headway) — terlalu menempel walau tidak sedang mendekat
+                level = max(level, 1)
+            }
+            if (level < 2 && closingMs > 0.5f) {
                 val ttc = o.distanceM / closingMs
                 if (ttc < TTC_CRITICAL_S) level = 2 else if (ttc < TTC_WARN_S) level = max(level, 1)
             }
@@ -359,6 +364,9 @@ class PerceptionFusion {
         private const val MAX_LANE_RANGE_M = 80f
         private const val FCW_MIN_SPEED_KMH = 15f
         private const val TTC_WARN_S = 2.7f
+        /** Jarak waktu ke kendaraan depan di bawah ini (≥ [HEADWAY_MIN_KMH]) = waspada "jaga jarak". */
+        private const val HEADWAY_WARN_S = 0.8f
+        private const val HEADWAY_MIN_KMH = 40f
         private const val TTC_CRITICAL_S = 1.5f
         private const val CRITICAL_DIST_M = 4f
 
