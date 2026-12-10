@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -89,12 +89,17 @@ jobs:
           fi
           exit $bad
 
-      - name: Upload phone APK (ADAS Mobile)
-        uses: actions/upload-artifact@v4
-        with:
-          name: adas-mobile-phone-debug
-          path: app/build/outputs/apk/phone/debug/*.apk
-          retention-days: 30
+      # Artifact storage can be full; a prerelease on this private repo keeps the phone APK downloadable.
+      - name: Publish phone APK as prerelease (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          tag="phone-${GITHUB_RUN_NUMBER}"
+          cp app/build/outputs/apk/phone/debug/app-phone-debug.apk "adas-mobile-${tag}.apk"
+          gh release create "$tag" "adas-mobile-${tag}.apk" --prerelease --target "$GITHUB_SHA" \
+            --title "ADAS Mobile (HP) ${tag}" --notes "Debug build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}. Not road-tested."
 
       - name: Upload test reports
         if: failure()
