@@ -63,7 +63,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Unit tests and debug build
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+        run: ./gradlew testHeadunitDebugUnitTest testPhoneDebugUnitTest assembleDebug --no-daemon --stacktrace
 
       - name: Fail if an APK contains vendor libraries
         run: |

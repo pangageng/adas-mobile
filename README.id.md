@@ -178,7 +178,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_toolchain.ps1
 python scripts\export_yolo.py --sizes 416
 
 # 3. Uji + build — tanpa file vendor di bawah, app jalan dalam mode DEMO / replay
-.\gradlew.bat testDebugUnitTest assembleDebug
+.\gradlew.bat testHeadunitDebugUnitTest assembleHeadunitDebug
 
 # 4. Pasang lewat ADB wireless
 powershell -File scripts\install.ps1 -Device 192.168.1.10:44867

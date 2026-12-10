@@ -9,7 +9,7 @@ By contributing you agree that your contribution is licensed under the
 Requirements: JDK 17, Android SDK (platform 34), NDK 25.1.8937393, CMake 3.22.1.
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testHeadunitDebugUnitTest assembleHeadunitDebug
 ```
 
 On Windows use `gradlew.bat`. The build works **without** the vendor files and

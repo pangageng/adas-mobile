@@ -96,7 +96,7 @@ unit. Patuhi aturan dasar di bawah selama sesi ini. Jawab saya dalam Bahasa Indo
   Beri tahu saya apa yang akan diunduh sebelum mengunduhnya.
 - Model YOLO: `python scripts/export_yolo.py --sizes 416` di virtual environment Python (memasang Ultralytics dan
   mengunduh bobot YOLOv8n). Bila saya menolak, app tetap bisa di-build dan jalan tanpa deteksi objek.
-- `gradlew testDebugUnitTest assembleDebug` (`gradlew.bat` di Windows) harus lulus sebelum memasang apa pun.
+- `gradlew testHeadunitDebugUnitTest assembleHeadunitDebug` (`gradlew.bat` di Windows) harus lulus sebelum memasang apa pun.
 
 ## 5. Khusus tingkat 2: file vendor dan lisensi
 
@@ -112,7 +112,7 @@ unit. Patuhi aturan dasar di bawah selama sesi ini. Jawab saya dalam Bahasa Indo
   saya dulu sebelum menambah `--launch` (membuka app dashcam paling lama satu menit, lalu menghentikannya lagi). Masih
   tidak ketemu: minta saya memastikan ADAS sudah aktif di app dashcam, atau mengisi `license.properties` sendiri dari `license.properties.example`.
   Tanpa lisensi Lajur tetap jalan dengan kamera dan YOLO, tetapi tanpa deteksi lajur dan tabrakan dari vendor.
-- Build ulang: `gradlew assembleDebug`.
+- Build ulang: `gradlew assembleHeadunitDebug`.
 
 ## 6. Pasang dan jalankan pertama kali
 

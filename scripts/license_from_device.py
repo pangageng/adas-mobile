@@ -170,7 +170,7 @@ def main() -> int:
               " log it: then fill license.properties in by hand and please send a device report (without the log).")
         return 1
     write_atomic(TARGET, render(vals))
-    print("\nWrote license.properties (gitignored). Rebuild: gradlew assembleDebug")
+    print("\nWrote license.properties (gitignored). Rebuild: gradlew assembleHeadunitDebug")
     return 0
 
 

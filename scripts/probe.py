@@ -234,7 +234,7 @@ def decide(dev, host) -> dict:
         if not host["license_properties"]:
             steps.append("Copy the dashcam's ADAS license from the stock dashcam app without showing it: "
                          f"python -I scripts/license_from_device.py{pkg_arg} (add --launch only with the owner's consent)")
-    steps.append("Build: gradlew testDebugUnitTest assembleDebug, then install with scripts/install.ps1 or install.sh")
+    steps.append("Build: gradlew testHeadunitDebugUnitTest assembleHeadunitDebug, then install with scripts/install.ps1 or install.sh")
     if dev["lajur_installed"]:
         notes.append(f"Lajur {dev['lajur_installed']} is already installed.")
     return {"tier": tier, "compatible": True, "notes": notes, "next_steps": steps}
