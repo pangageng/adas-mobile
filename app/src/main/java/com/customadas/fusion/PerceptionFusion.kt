@@ -38,6 +38,8 @@ class PerceptionFusion {
     private val fcwGate = FcwGate()
     /** Jalan rusak / HP terguncang (dari [com.customadas.assist.RoughRoad]) → "REM!" butuh konfirmasi lebih lama. */
     @Volatile var roadShake = false
+    /** AdasConfig.fcwSensitivity: 0 rendah (bawaan) · 1 sedang · 2 tinggi → ambang TTC. */
+    @Volatile var fcwSensitivity = 0
 
 
     private val projector = GroundProjector()
@@ -312,10 +314,13 @@ class PerceptionFusion {
     // ------------------------------------------------------------------
     private fun ttcAlert(objects: List<FusedObject>, egoSpeedKmh: Float): Int {
         if (egoSpeedKmh < FCW_MIN_SPEED_KMH) return 0
-        val halfLane = cal.laneWidthM / 2f
+        // Koridor jalur mobil sendiri (bukan selebar lajur): motor/mobil parkir di samping tidak memicu.
+        val half = min(cal.laneWidthM / 2f, cal.vehicleWidthM / 2f + CORRIDOR_MARGIN_M)
+        val ttcWarn = when (fcwSensitivity) { 2 -> 3.2f; 1 -> TTC_WARN_S; else -> 2.2f }
+        val ttcCrit = when (fcwSensitivity) { 2 -> 1.8f; 1 -> TTC_CRITICAL_S; else -> 1.3f }
         var level = 0
         for (o in objects) {
-            if (!o.isValid || abs(o.position.x) > halfLane) continue
+            if (!o.isValid || abs(o.position.x) > half || o.confidence < FCW_MIN_CONF) continue
             if (!isVehicle(o.classId) && o.classId != CLASS_PERSON) continue
             val closingMs = -o.relativeSpeedKmh / 3.6f
             if (o.distanceM < CRITICAL_DIST_M) {
@@ -329,8 +334,8 @@ class PerceptionFusion {
             }
             if (level < 2 && closingMs > 0.5f) {
                 val ttc = o.distanceM / closingMs
-                if (ttc < TTC_CRITICAL_S && closingMs >= CRITICAL_CLOSING_MS) level = 2
-                else if (ttc < TTC_WARN_S) level = max(level, 1)
+                if (ttc < ttcCrit && closingMs >= CRITICAL_CLOSING_MS) level = 2
+                else if (ttc < ttcWarn) level = max(level, 1)
             }
             if (level == 2) break
         }
@@ -379,6 +384,10 @@ class PerceptionFusion {
         private const val CRITICAL_DIST_M = 4f
         /** Kecepatan mendekat minimum (m/s, ±5 km/h) untuk "REM!"; di bawah ini paling tinggi waspada. */
         private const val CRITICAL_CLOSING_MS = 1.5f
+        /** Setengah lebar mobil + ini = setengah koridor FCW (m). */
+        private const val CORRIDOR_MARGIN_M = 0.4f
+        /** Deteksi YOLO yang ragu tidak boleh memicu peringatan. */
+        private const val FCW_MIN_CONF = 0.45f
 
         private val EMPTY = FloatArray(0)
         private val NO_CARS = emptyArray<CarInfo>()

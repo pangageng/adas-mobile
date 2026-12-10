@@ -35,8 +35,14 @@ class VisionLaneAdas(width: Int = 1280, height: Int = 720) {
         detector.process(i420)
         // 0 = "Selalu" di Pengaturan; tetap ada lantai kecil agar parkir/merayap tidak berbunyi
         val minKmh = maxOf(cfg.ldwMinVelocity.toFloat(), LaneDeparture.FLOOR_KMH)
+        // Presisi (2026-12-10, keluhan peringatan palsu): LDW hanya bila KEDUA garis stabil ≥ [STABLE_HITS] frame
+        // dan lebar lajur masuk akal — satu garis saja sering tepi trotoar / bayangan / retakan aspal.
+        val lx = detector.leftX
+        val rx = detector.rightX
+        val ok = !lx.isNaN() && !rx.isNaN() && detector.leftHits >= STABLE_HITS && detector.rightHits >= STABLE_HITS &&
+            (rx - lx) in LDW_MIN_LANE_W..LDW_MAX_LANE_W
         val state = if (cfg.isLdwEnable == 0) 0 else departure.update(
-            detector.leftX, detector.rightX, speedKmh, minKmh,
+            if (ok) lx else Float.NaN, if (ok) rx else Float.NaN, speedKmh, minKmh,
             cal.vehicleWidthM, cal.lateralOffsetM, cfg.ldwSensitivity, nowMs
         )
         val ms = (System.nanoTime() - t0) / 1_000_000f
@@ -53,5 +59,9 @@ class VisionLaneAdas(width: Int = 1280, height: Int = 720) {
 
     companion object {
         const val MIN_INTERVAL_MS = 80L
+        /** ±1 s pada 12 Hz. */
+        const val STABLE_HITS = 12
+        const val LDW_MIN_LANE_W = 2.6f
+        const val LDW_MAX_LANE_W = 4.6f
     }
 }

@@ -68,6 +68,9 @@ class LaneDetector(
     /** Posisi lateral garis kiri/kanan (m, + kanan dari kamera), NaN bila tidak kredibel. */
     val leftX: Float get() = if (lState.credible) lState.x else Float.NaN
     val rightX: Float get() = if (rState.credible) rState.x else Float.NaN
+    /** Frame berturut-turut garis terlihat (dipakai LDW: hanya garis yang sudah stabil). */
+    val leftHits: Int get() = lState.hits
+    val rightHits: Int get() = rState.hits
 
     var left: LaneInfo = LaneInfo.EMPTY
         private set

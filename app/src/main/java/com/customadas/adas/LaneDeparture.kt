@@ -17,6 +17,8 @@ class LaneDeparture {
     private var holdUntilMs = 0L
     private var armedL = true
     private var armedR = true
+    private var nearLSince = -1L
+    private var nearRSince = -1L
 
     /**
      * @param leftX  posisi lateral garis kiri (m, NaN = tidak ada)
@@ -29,17 +31,21 @@ class LaneDeparture {
         vehicleWidthM: Float, cameraOffsetM: Float, sensitivity: Int, nowMs: Long
     ): Int {
         val half = vehicleWidthM / 2f
-        val margin = when (sensitivity) { 0 -> 0.0f; 2 -> 0.30f; else -> 0.15f }
+        // Rendah (bawaan) = roda sudah 10 cm melewati garis · Sedang = menyentuh garis · Tinggi = 15 cm sebelum garis
+        val margin = when (sensitivity) { 0 -> -0.10f; 2 -> 0.15f; else -> 0.0f }
         val dl = if (leftX.isNaN()) Float.NaN else (cameraOffsetM - leftX) - half   // jarak roda kiri ke garis kiri
         val dr = if (rightX.isNaN()) Float.NaN else (rightX - cameraOffsetM) - half
         if (!dl.isNaN() && dl > REARM_M) armedL = true
         if (!dr.isNaN() && dr > REARM_M) armedR = true
 
+        // Harus bertahan [PERSIST_MS] (bukan satu frame garis yang meloncat)
+        val nearL = speedKmh >= minSpeedKmh && !dl.isNaN() && dl < margin
+        val nearR = speedKmh >= minSpeedKmh && !dr.isNaN() && dr < margin
+        nearLSince = if (nearL) (if (nearLSince < 0) nowMs else nearLSince) else -1L
+        nearRSince = if (nearR) (if (nearRSince < 0) nowMs else nearRSince) else -1L
         var now = 0
-        if (speedKmh >= minSpeedKmh) {
-            if (!dl.isNaN() && dl < margin && armedL) { now = 1; armedL = false }
-            else if (!dr.isNaN() && dr < margin && armedR) { now = 2; armedR = false }
-        }
+        if (nearL && armedL && nowMs - nearLSince >= PERSIST_MS) { now = 1; armedL = false }
+        else if (nearR && armedR && nowMs - nearRSince >= PERSIST_MS) { now = 2; armedR = false }
         if (now != 0) {
             state = now
             holdUntilMs = nowMs + HOLD_MS
@@ -50,12 +56,14 @@ class LaneDeparture {
     }
 
     fun reset() {
-        state = 0; holdUntilMs = 0L; armedL = true; armedR = true
+        state = 0; holdUntilMs = 0L; armedL = true; armedR = true; nearLSince = -1L; nearRSince = -1L
     }
 
     companion object {
         const val HOLD_MS = 1500L
         const val REARM_M = 0.35f
-        const val FLOOR_KMH = 15f
+        /** Detektor lajur sendiri: di bawah 50 km/h (kota, macet, gang) marka sering pudar/tertutup → diam. */
+        const val FLOOR_KMH = 50f
+        const val PERSIST_MS = 400L
     }
 }

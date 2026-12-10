@@ -25,6 +25,20 @@ class AdasCarAppService : CarAppService() {
 }
 
 class AdasSession : Session() {
+    init {
+        // Layar HP boleh mati selama Android Auto aktif: kamera + deteksi tetap jalan di foreground service
+        // (wake lock parsial), tampilan 3D digambar di layar mobil.
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onCreate(owner: androidx.lifecycle.LifecycleOwner) { AdasService.carActive = true }
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                AdasService.carActive = false
+                // Mobil diputus & app tidak tampil di HP → hentikan kamera (hemat baterai), kecuali mode latar
+                val app = carContext.applicationContext as com.customadas.CustomAdasApplication
+                if (!AdasService.uiVisible && !app.settings.current.backgroundMode) AdasService.stop(carContext)
+            }
+        })
+    }
+
     override fun onCreateScreen(intent: Intent): Screen {
         // Pipeline (kamera HP + deteksi) hidup di foreground service; mobil hanya menampilkan hasilnya.
         AdasService.start(carContext)

@@ -82,13 +82,26 @@ class LaneDetectorTest {
         val ldw = LaneDeparture()
         // mobil lebar 1,6 m: setengah 0,8 m. Garis kiri 1,75 m → jarak roda 0,95 m (aman)
         assertEquals(0, ldw.update(-1.75f, 1.75f, 80f, 50f, 1.6f, 0f, 1, 0L))
-        // bergeser: garis kiri tinggal 0,9 m → roda 0,1 m dari garis (< 0,15 sedang)
-        assertEquals(1, ldw.update(-0.9f, 2.6f, 80f, 50f, 1.6f, 0f, 1, 100L))
-        // tetap dekat garis: masih ditahan, tidak memicu ulang setelah lepas
-        assertEquals(0, ldw.update(-0.9f, 2.6f, 80f, 50f, 1.6f, 0f, 1, 2000L))
+        // roda kiri 0,05 m MELEWATI garis (sedang = 0): harus bertahan PERSIST_MS dulu
+        assertEquals(0, ldw.update(-0.75f, 2.7f, 80f, 50f, 1.6f, 0f, 1, 100L))
+        assertEquals(1, ldw.update(-0.75f, 2.7f, 80f, 50f, 1.6f, 0f, 1, 100L + LaneDeparture.PERSIST_MS))
+        // tetap di garis: ditahan, tidak memicu ulang setelah lepas
+        assertEquals(0, ldw.update(-0.75f, 2.7f, 80f, 50f, 1.6f, 0f, 1, 3000L))
         // kembali ke tengah lalu bergeser lagi → memicu lagi
-        ldw.update(-1.75f, 1.75f, 80f, 50f, 1.6f, 0f, 1, 2100L)
-        assertEquals(1, ldw.update(-0.85f, 2.6f, 80f, 50f, 1.6f, 0f, 1, 2200L))
+        ldw.update(-1.75f, 1.75f, 80f, 50f, 1.6f, 0f, 1, 3100L)
+        ldw.update(-0.7f, 2.7f, 80f, 50f, 1.6f, 0f, 1, 3200L)
+        assertEquals(1, ldw.update(-0.7f, 2.7f, 80f, 50f, 1.6f, 0f, 1, 3200L + LaneDeparture.PERSIST_MS))
+    }
+
+    @Test
+    fun departureIgnoresOneFrameJumpAndNearLineAtLowSensitivity() {
+        val ldw = LaneDeparture()
+        // satu frame garis meloncat lalu kembali → diam
+        ldw.update(-0.6f, 2.9f, 80f, 50f, 1.6f, 0f, 1, 0L)
+        assertEquals(0, ldw.update(-1.75f, 1.75f, 80f, 50f, 1.6f, 0f, 1, 100L))
+        // rendah (bawaan): roda tepat di garis belum dianggap keluar
+        assertEquals(0, ldw.update(-0.8f, 2.7f, 80f, 50f, 1.6f, 0f, 0, 200L))
+        assertEquals(0, ldw.update(-0.8f, 2.7f, 80f, 50f, 1.6f, 0f, 0, 1000L))
     }
 
     @Test

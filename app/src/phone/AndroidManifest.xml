@@ -17,6 +17,12 @@
             android:screenOrientation="landscape"
             tools:node="merge" />
 
+        <!-- Layar HP mati saat Android Auto: service kamera tetap boleh memakai kamera & GPS di latar -->
+        <service
+            android:name=".service.AdasService"
+            android:foregroundServiceType="camera|location"
+            tools:node="merge" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"

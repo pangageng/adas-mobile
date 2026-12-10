@@ -963,6 +963,10 @@ CI mengunggah APK `phone` debug sebagai artifact `adas-mobile-phone-debug`.
 | Jalan rusak | `assist/RoughRoad.kt`, `PhoneMount` (accelerometer + gyroscope 50 Hz), `AssistCenter` 3a, pref `roughRoad` | guncangan = \|‖a‖−g\| ≥ 3,5 m/s² atau ‖ω‖ ≥ 1,2 rad/s (jeda 150 ms); ≥ 4 dalam 5 s pada ≥ 15 km/h → nada pelan + "Jalan rusak, pelan-pelan" (60 s); ≥ 2 dalam 2 s = `roadShake` untuk FcwGate. Dijaga `RoughRoadTest` |
 | Termal HP | `ThermalMonitor` | ambang +10 °C (WARM 65 · HOT 75 · CRITICAL 85); bentuk 3D tetap utuh saat HOT, kotak hanya CRITICAL. Pratinjau kamera Camera2 di PiP = `ui/CameraFeed.kt` (ring buffer ±12 fps) |
 
+| Default presisi (2026-12-10) | `VisionLaneAdas`, `LaneDeparture`, `PerceptionFusion.ttcAlert` | LDW detektor sendiri: kedua garis stabil ≥ 12 frame + lebar lajur 2,6–4,6 m, kondisi bertahan 400 ms, margin rendah/sedang/tinggi = −0,10/0/+0,15 m, lantai 50 km/h. FCW: koridor = ½ lebar mobil + 0,4 m, conf ≥ 0,45, TTC per `fcwSensitivity` (rendah 2,2/1,3 s · sedang 2,7/1,5 · tinggi 3,2/1,8) |
+| Layar HP mati + Android Auto | `AdasService.carActive/uiVisible`, `AdasSession` (lifecycle), `src/phone/AndroidManifest.xml` (`foregroundServiceType camera\|location`) | MainActivity.onStop tidak menghentikan service selama sesi mobil aktif; sesi mobil berakhir & app tak tampil & bukan mode latar → service berhenti |
+| Update dalam app | `update/AppUpdater.kt`, Pengaturan → Sistem, CI (secret `ADAS_KEYSTORE_B64/PASSWORD`, `RELEASES_TOKEN`) | APK `phone` ditandatangani kunci tetap; versionCode 1000 + nomor run; rilis `phone-N` di repo publik `pangageng/adas-mobile-releases` |
+
 - Tanpa Android Auto, tampilan 3D + HUD tetap di layar HP (MainActivity sama seperti head unit).
 - Uji nanti: deteksi lajur pada rekaman jalan Indonesia (garis pudar, marka putus-putus, malam, hujan), suhu HP saat
   kamera + YOLO + render jalan bersamaan, Android Auto di head unit nyata dan Desktop Head Unit (DHU).

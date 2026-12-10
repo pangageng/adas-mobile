@@ -200,6 +200,10 @@ class AdasService : Service() {
 
         @Volatile var running = false
             private set
+        /** ADAS Mobile: Android Auto sedang menampilkan app → service jalan terus walau layar HP mati. */
+        @Volatile var carActive = false
+        /** Layar app di HP sedang tampil (MainActivity onStart..onStop). */
+        @Volatile var uiVisible = false
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, AdasService::class.java))

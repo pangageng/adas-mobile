@@ -332,6 +332,7 @@ class AdasPipeline(
             val adasFresh = if (System.nanoTime() - lastAdasNs < ADAS_STALE_NS) lastAdasResult else null
             val dets = if (yoloEnabled && System.nanoTime() - latestDetsNs < YOLO_STALE_NS) latestDets.get()
             else emptyList()
+            fusion.fcwSensitivity = adasConfig.fcwSensitivity
             latestWorld.set(fusion.fuse(adasFresh, dets, egoKmh))
             pipelineFps.tick()
         }

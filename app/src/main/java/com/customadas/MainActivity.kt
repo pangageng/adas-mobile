@@ -454,17 +454,19 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         app.calibration.addListener(calibListener)
         AdasService.start(this)
+        AdasService.uiVisible = true
         // v1.1: render 3D jalan selama terlihat (onStart..onStop), bukan hanya saat fokus: di multi-window Android 12
         // kartu homescreen bisa ter-pause saat jendela lain fokus padahal masih tampil.
         birdEye.onResume()
     }
 
     override fun onStop() {
+        AdasService.uiVisible = false
         birdEye.onPause()
         app.calibration.removeListener(calibListener)
         // Rotasi/recreate juga lewat onStop — jangan hentikan service saat itu.
         // v1.1: kartu homescreen ikut stop saat app lain dibuka layar penuh → peringatan harus tetap jalan.
-        val keep = app.settings.current.backgroundMode || shownCompact || isInMultiWindowMode
+        val keep = app.settings.current.backgroundMode || shownCompact || isInMultiWindowMode || AdasService.carActive
         if (!isChangingConfigurations && !keep) AdasService.stop(this)
         super.onStop()
     }
