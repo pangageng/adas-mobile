@@ -21,7 +21,8 @@ class ThermalMonitor(private val intervalMs: Long = 2000L) {
     enum class Level(val yoloEvery: Int, val renderFps: Int, val lowPoly: Boolean) {
         NORMAL(1, 20, false),
         WARM(2, 20, false),
-        HOT(4, 15, true),
+        // ADAS Mobile: bentuk 3D (mobil, motor, orang, sepeda, truk) tetap utuh saat HOT; kotak hanya saat CRITICAL
+        HOT(4, 15, !com.customadas.BuildConfig.PHONE),
         CRITICAL(0, 10, true)
     }
 

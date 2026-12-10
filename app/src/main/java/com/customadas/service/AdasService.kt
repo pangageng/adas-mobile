@@ -76,7 +76,7 @@ class AdasService : Service() {
         Log.i(TAG, "Service mulai")
     }
 
-    private val phoneMount by lazy { com.customadas.util.PhoneMount(this) }
+    private val phoneMount by lazy { com.customadas.util.PhoneMount(this, app.roughRoad) }
 
     /**
      * ADAS Mobile: selama belum dikalibrasi manual, ikuti sudut dudukan HP (sensor gravitasi, saat mobil diam)

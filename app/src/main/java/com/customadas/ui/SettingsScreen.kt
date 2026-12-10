@@ -270,6 +270,9 @@ private fun AssistGroup(prefs: AppPrefs, trips: List<Trip>, onChange: (AppPrefs)
     ToggleRow(tr("Long red light: get ready", "Lampu merah lama: siap-siap"), tr("A soft tone when stopped at the same red light for a minute", "Nada pelan bila sudah semenit berhenti di lampu merah yang sama"), prefs.longRedReminder) {
         onChange(prefs.copy(longRedReminder = it))
     }
+    if (com.customadas.BuildConfig.PHONE) ToggleRow(tr("Rough road", "Jalan rusak"), tr("A soft tone when the phone mount feels repeated bumps or potholes", "Nada pelan bila dudukan HP merasakan guncangan / lubang berulang"), prefs.roughRoad) {
+        onChange(prefs.copy(roughRoad = it))
+    }
     ToggleRow(tr("Red light ahead (experimental)", "Lampu merah di depan (eksperimental)"), tr("Above 30 km/h when a nearby traffic light is red. May be wrong — the road comes first", "Di atas 30 km/h bila lampu lalu lintas dekat berwarna merah. Bisa keliru — jalan tetap yang utama"), prefs.redLightWarning) {
         onChange(prefs.copy(redLightWarning = it))
     }

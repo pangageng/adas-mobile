@@ -21,7 +21,7 @@ import kotlin.math.tan
  * Hanya dipakai selama pengguna belum menyelesaikan kalibrasi manual ([Calibration.isCalibrated] = false), dan
  * hanya saat mobil diam (percepatan mobil tidak mengganggu arah gravitasi).
  */
-class PhoneMount(context: Context) : SensorEventListener {
+class PhoneMount(context: Context, private val rough: com.customadas.assist.RoughRoad? = null) : SensorEventListener {
 
     private val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val acc = FloatArray(3)
@@ -30,12 +30,21 @@ class PhoneMount(context: Context) : SensorEventListener {
 
     fun start() {
         val s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
-        sm.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL)
+        // GAME (±50 Hz): guncangan lubang jalan hanya ±50–100 ms
+        sm.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME)
+        if (rough != null) sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     }
 
     fun stop() = sm.unregisterListener(this)
 
     override fun onSensorChanged(e: SensorEvent) {
+        val v = e.values
+        val nowMs = e.timestamp / 1_000_000L
+        if (e.sensor.type == Sensor.TYPE_GYROSCOPE) {
+            rough?.onSample(0f, sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), nowMs)
+            return
+        }
+        rough?.onSample(abs(sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - SensorManager.GRAVITY_EARTH), 0f, nowMs)
         val k = if (samples < 10) 1f / (samples + 1) else LOWPASS
         for (i in 0..2) acc[i] += k * (e.values[i] - acc[i])
         samples++
@@ -48,7 +57,7 @@ class PhoneMount(context: Context) : SensorEventListener {
     fun pitchRad(): Float = if (samples < 30) Float.NaN else pitchFromGravity(acc[0], acc[1], acc[2])
 
     companion object {
-        private const val LOWPASS = 0.05f
+        private const val LOWPASS = 0.01f
 
         /**
          * @return sudut menunduk (rad) dari vektor "atas" accelerometer di koordinat perangkat, NaN bila HP tidak

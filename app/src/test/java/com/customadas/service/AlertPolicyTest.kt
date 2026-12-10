@@ -26,6 +26,16 @@ class AlertPolicyTest {
     }
 
     @Test
+    fun fcwCaution_flappingIsRateLimited() {
+        val p = AlertPolicy()
+        assertEquals(Tone.FCW_CAUTION, p.update(1, 0, 0))
+        p.update(0, 0, 500)
+        assertEquals(Tone.NONE, p.update(1, 0, 1000))                       // naik lagi < 8 s: diam
+        p.update(0, 0, 2000)
+        assertEquals(Tone.FCW_CAUTION, p.update(1, 0, AlertPolicy.FCW_CAUTION_COOLDOWN_MS))
+    }
+
+    @Test
     fun ldw_onStartWithCooldown_andSuppressedByFcw() {
         val p = AlertPolicy()
         assertEquals(Tone.LDW, p.update(0, 1, 0))

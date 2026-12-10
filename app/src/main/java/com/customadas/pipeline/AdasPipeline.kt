@@ -76,6 +76,8 @@ class AdasPipeline(
     val adas = AdasEngine(appContext, calibration)
     val yolo = YoloEngine(appContext)
     private val fusion = PerceptionFusion()
+    /** ADAS Mobile: jalan rusak / HP terguncang → FCW kritis butuh konfirmasi lebih lama. */
+    fun setRoadShake(shaky: Boolean) { fusion.roadShake = shaky }
     /** Estimasi horizon otomatis (dibaca wizard kalibrasi). */
     val autoHorizon get() = fusion.autoHorizon
     private val demo = DemoScenario()

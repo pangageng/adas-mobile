@@ -29,6 +29,8 @@ class CustomAdasApplication : Application() {
     lateinit var speed: SpeedProvider
         private set
     lateinit var thermal: ThermalMonitor
+    /** ADAS Mobile: guncangan HP di dudukan → jalan rusak ([com.customadas.util.PhoneMount] mengisi). */
+    val roughRoad = com.customadas.assist.RoughRoad()
         private set
     lateinit var pipeline: AdasPipeline
         private set
