@@ -48,6 +48,8 @@ android {
         targetSdk = 29
         versionCode = 26
         versionName = "1.10.0"
+        // Uji instrumentasi (flavor phone: layar Android Auto di emulator, workflow aa-test.yml)
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
 
         externalNativeBuild {
@@ -204,6 +206,12 @@ dependencies {
     "phoneImplementation"("androidx.car.app:app-projected:1.7.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Uji layar Android Auto di emulator (src/androidTestPhone, workflow aa-test.yml)
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test:rules:1.5.0")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.2.0")
+    "androidTestPhoneImplementation"("androidx.car.app:app-testing:1.7.0")
     // org.json asli untuk unit test (android.jar hanya berisi stub)
     testImplementation("org.json:json:20231013")
 }
