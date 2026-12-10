@@ -75,7 +75,22 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      # Kunci tetap untuk APK (secret ADAS_KEYSTORE_B64 + ADAS_KEYSTORE_PASSWORD). Tanpa secret: kunci debug runner
+      # (berubah tiap run → APK baru tidak bisa dipasang di atas yang lama).
+      - name: Signing key from secrets
+        env:
+          KS_B64: ${{ secrets.ADAS_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.ADAS_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "::warning::No ADAS_KEYSTORE_B64 secret; APK uses a throwaway debug key"; exit 0; fi
+          mkdir -p "$RUNNER_TEMP/ks"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks/adas-mobile.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=adasmobile\nkeyPassword=%s\n' "$RUNNER_TEMP/ks/adas-mobile.jks" "$KS_PW" "$KS_PW" > "$RUNNER_TEMP/ks/ks.properties"
+          echo "LAJUR_KEYSTORE_PROPERTIES=$RUNNER_TEMP/ks/ks.properties" >> "$GITHUB_ENV"
+
       - name: Unit tests and debug build
+        env:
+          ADAS_BUILD_NUMBER: ${{ github.run_number }}
         run: ./gradlew testHeadunitDebugUnitTest testPhoneDebugUnitTest assembleDebug --no-daemon --stacktrace
 
       - name: Fail if an APK contains vendor libraries

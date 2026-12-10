@@ -88,11 +88,18 @@ android {
                 abiFilters += listOf("armeabi-v7a")
             }
             buildConfigField("boolean", "PHONE", "false")
+            buildConfigField("int", "UPDATE_BUILD", "0")
+            buildConfigField("String", "UPDATE_REPO", "\"\"")
         }
         create("phone") {
             dimension = "target"
             applicationId = "com.adasmobile.app"
             versionNameSuffix = "-phone"
+            // Tiap build CI naik (ADAS_BUILD_NUMBER = nomor run) → APK baru selalu bisa dipasang di atas yang lama.
+            versionCode = 1000 + (System.getenv("ADAS_BUILD_NUMBER")?.toIntOrNull() ?: 0)
+            // Sumber tombol "Cek update" (rilis GitHub publik, tag phone-N)
+            buildConfigField("String", "UPDATE_REPO", "\"pangageng/adas-mobile\"")
+            buildConfigField("int", "UPDATE_BUILD", (System.getenv("ADAS_BUILD_NUMBER")?.toIntOrNull() ?: 0).toString())
             ndk {
                 // HP modern banyak yang hanya 64-bit; v7a untuk HP lama
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -119,6 +126,9 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            // ADAS Mobile: CI menandatangani APK debug dengan kunci tetap (secret) → update tanpa uninstall.
+            // Tanpa kunci itu (build lokal) tetap kunci debug biasa.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 

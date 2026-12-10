@@ -46,7 +46,8 @@ object SettingsCatalog {
             "jarak", "skala", "lebar lajur", "intrinsik", "ekstrinsik", "pitch",
             "calibration", "checkerboard", "distortion", "camera height", "distance", "scale", "lane width", "intrinsics", "extrinsics")),
         Group("System", "Sistem", listOf("yolo", "model", "versi", "lisensi", "version", "license",
-            "sumber kamera", "kamera android", "camera2", "f-vision", "dashcam", "camera source", "android camera"))
+            "sumber kamera", "kamera android", "camera2", "f-vision", "dashcam", "camera source", "android camera",
+            "update", "pembaruan", "perbarui", "upgrade"))
     )
 
     /** Indeks grup yang cocok dengan [query] (judul atau kata kunci, tanpa beda huruf besar/diakritik); kosong = semua. */

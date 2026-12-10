@@ -6,6 +6,8 @@
     <!-- Android Auto: app navigasi boleh menggambar di layar mobil (surface) -->
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+    <!-- Tombol "Cek update": buka pemasang Android untuk APK yang diunduh app ini -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application>
         <!-- HP dipasang mendatar di dasbor: kamera belakang menghadap jalan, orientasi dikunci
@@ -14,6 +16,16 @@
             android:name=".MainActivity"
             android:screenOrientation="landscape"
             tools:node="merge" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
 
         <service
             android:name=".car.AdasCarAppService"
