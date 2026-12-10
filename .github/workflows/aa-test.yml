@@ -4,6 +4,13 @@ name: Android Auto test (emulator)
 # sesi mobil, dan layar HP mati (src/androidTestPhone). Manual saja (± 25 menit).
 on:
   workflow_dispatch:
+  # workflow_dispatch hanya bisa dari branch default; selama PR terbuka, uji jalan saat file uji / layar mobil berubah.
+  push:
+    paths:
+      - ".github/workflows/aa-test.yml"
+      - "scripts/aa_emulator_test.sh"
+      - "app/src/androidTestPhone/**"
+      - "app/src/phone/**"
 
 permissions:
   contents: write
