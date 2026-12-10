@@ -288,8 +288,7 @@ class MainActivity : ComponentActivity() {
                         if (streaming && app.pipeline.camera.hasNativePreview) {
                             AndroidView(factory = { CameraPreviewView(it) }, modifier = Modifier.fillMaxSize())
                         } else if (streaming) {
-                            Text(tr("No preview for the Android camera (detection is running)", "Tanpa pratinjau untuk kamera Android (deteksi tetap jalan)"),
-                                color = Color.White, fontSize = 18.sp)
+                            com.customadas.ui.CameraFeed(app.pipeline.ring, Modifier.fillMaxSize())
                         } else {
                             Text(tr("Camera not streaming yet", "Kamera belum streaming"), color = Color.White, fontSize = 18.sp)
                         }

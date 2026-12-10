@@ -80,7 +80,9 @@ class ThermalMonitor(private val intervalMs: Long = 2000L) {
             if (c in 0f..150f && (max.isNaN() || c > max)) max = c
         }
         tempC = max
-        level = classify(max, level)
+        // ADAS Mobile: SoC HP biasa 60–75 °C saat kamera + YOLO + GPU jalan, dan Android sudah membatasi sendiri →
+        // ambang digeser +[PHONE_OFFSET_C] (WARM 65 · HOT 75 · CRITICAL 85). Head unit tidak berubah.
+        level = classify(if (com.customadas.BuildConfig.PHONE) max - PHONE_OFFSET_C else max, level)
         listener?.onThermal(max, level)
     }
 
@@ -89,6 +91,7 @@ class ThermalMonitor(private val intervalMs: Long = 2000L) {
         const val ALERT_C = 55f
 
         const val HYSTERESIS_C = 2f
+        const val PHONE_OFFSET_C = 10f
 
         fun classify(c: Float): Level = when {
             c.isNaN() -> Level.NORMAL
