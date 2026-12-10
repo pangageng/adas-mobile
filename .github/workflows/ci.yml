@@ -129,6 +129,18 @@ jobs:
           gh release create "$tag" "adas-mobile-${tag}.apk" --prerelease --target "$GITHUB_SHA" \
             --title "ADAS Mobile (HP) ${tag}" --notes "Debug build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}. Not road-tested."
 
+      # Tombol "Cek update" di app membaca repo PUBLIK pangageng/adas-mobile-releases (hanya APK, tanpa kode).
+      # Secret RELEASES_TOKEN = fine-grained token, Contents: read & write, hanya untuk repo itu.
+      - name: Publish phone APK to public update repo (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::No RELEASES_TOKEN secret; in-app update will not see this build"; exit 0; fi
+          tag="phone-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" "adas-mobile-${tag}.apk" --repo pangageng/adas-mobile-releases \
+            --title "ADAS Mobile ${tag}" --notes "Build ${GITHUB_RUN_NUMBER}. Not road-tested."
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

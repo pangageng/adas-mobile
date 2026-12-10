@@ -98,7 +98,7 @@ android {
             // Tiap build CI naik (ADAS_BUILD_NUMBER = nomor run) → APK baru selalu bisa dipasang di atas yang lama.
             versionCode = 1000 + (System.getenv("ADAS_BUILD_NUMBER")?.toIntOrNull() ?: 0)
             // Sumber tombol "Cek update" (rilis GitHub publik, tag phone-N)
-            buildConfigField("String", "UPDATE_REPO", "\"pangageng/adas-mobile\"")
+            buildConfigField("String", "UPDATE_REPO", "\"pangageng/adas-mobile-releases\"")
             buildConfigField("int", "UPDATE_BUILD", (System.getenv("ADAS_BUILD_NUMBER")?.toIntOrNull() ?: 0).toString())
             ndk {
                 // HP modern banyak yang hanya 64-bit; v7a untuk HP lama
