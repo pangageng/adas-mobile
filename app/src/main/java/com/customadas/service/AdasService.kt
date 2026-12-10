@@ -45,6 +45,7 @@ class AdasService : Service() {
         super.onCreate()
         createChannel()
         startForeground(NOTIF_ID, buildNotification())
+        startPending = false
 
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CustomAdas:pipeline")
@@ -121,6 +122,7 @@ class AdasService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startPending = false
         if (intent?.action == ACTION_STOP) {
             stopSelf()
             return START_NOT_STICKY
@@ -205,12 +207,24 @@ class AdasService : Service() {
         /** Layar app di HP sedang tampil (MainActivity onStart..onStop). */
         @Volatile var uiVisible = false
 
+        /** start() sudah dipanggil tetapi service belum dibuat (startForeground belum jalan). */
+        @Volatile private var startPending = false
+
         fun start(context: Context) {
+            startPending = true
             ContextCompat.startForegroundService(context, Intent(context, AdasService::class.java))
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, AdasService::class.java))
+            if (startPending && !running) {
+                // stopService sebelum startForeground = app di-crash sistem (ForegroundServiceDidNotStartInTime);
+                // terjadi bila mobil langsung diputus setelah tersambung. Antre STOP: onCreate tetap memanggil
+                // startForeground, lalu onStartCommand berhenti.
+                ContextCompat.startForegroundService(context,
+                    Intent(context, AdasService::class.java).setAction(ACTION_STOP))
+            } else {
+                context.stopService(Intent(context, AdasService::class.java))
+            }
         }
     }
 }
