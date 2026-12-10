@@ -8,6 +8,7 @@ import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
+import android.opengl.GLES30
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
@@ -84,6 +85,7 @@ class CarSurfaceRenderer(
                         updateProps(r, n++ % 20 == 0)
                     }
                     r.onDrawFrame(null)
+                    forceOpaque()
                     if (!EGL14.eglSwapBuffers(display, eglSurface)) {
                         Log.w(TAG, "eglSwapBuffers gagal: 0x" + Integer.toHexString(EGL14.eglGetError()))
                         break
@@ -125,6 +127,19 @@ class CarSurfaceRenderer(
                 r.mapSource = if (prefs.mapEnabled) app.mapRoads.latest else null
                 r.tollSource = if (prefs.tollGates) app.mapRoads.tolls else null
             }
+        }
+
+        /**
+         * Kanal alpha framebuffer = 1. Renderer menulis alpha < 1 untuk efek tembus pandang (kerucut, sorot, kabut);
+         * di HP itu aman (GLSurfaceView buram), tetapi surface mobil bisa dikomposisi dengan alpha → area pucat/bolong.
+         * Uji emulator (aa-test) menunjukkan kerucut putih tanpa ini.
+         */
+        private fun forceOpaque() {
+            GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+            GLES30.glColorMask(false, false, false, true)
+            GLES30.glClearColor(0f, 0f, 0f, 1f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            GLES30.glColorMask(true, true, true, true)
         }
 
         private fun initEgl(): Boolean {

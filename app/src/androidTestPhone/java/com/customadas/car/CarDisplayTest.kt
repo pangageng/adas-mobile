@@ -321,8 +321,10 @@ class CarDisplayTest {
 
         override fun close() {
             renderer.release()
-            reader.close()
+            reader.setOnImageAvailableListener(null, null)
             ht.quitSafely()
+            ht.join(2000)          // listener selesai menyalin sebelum buffer ImageReader dibebaskan
+            reader.close()
         }
     }
 

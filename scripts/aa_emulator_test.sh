@@ -28,5 +28,6 @@ adb logcat -d -v threadtime > "$OUT/logcat.txt" || true
 adb logcat -d -b crash > "$OUT/crash.txt" || true
 # Apakah aplikasi Android Auto (host Google) ada di image emulator ini?
 adb shell pm list packages | grep -i "gearhead\|projection" > "$OUT/android_auto_host.txt" || echo "tidak ada" > "$OUT/android_auto_host.txt"
+adb shell dumpsys package com.google.android.projection.gearhead > "$OUT/android_auto_host_dump.txt" 2>&1 || true
 ls -la "$OUT" "$OUT/aa-test" || true
 exit $status
