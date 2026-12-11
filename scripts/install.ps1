@@ -16,13 +16,13 @@ $Variant = if ($Release) { "release" } else { "debug" }
 if ($Build) {
     Push-Location $Root
     try {
-        $task = if ($Release) { "assembleRelease" } else { "assembleDebug" }
+        $task = if ($Release) { "assembleHeadunitRelease" } else { "assembleHeadunitDebug" }
         & .\gradlew.bat $task
         if ($LASTEXITCODE -ne 0) { throw "Build gagal" }
     } finally { Pop-Location }
 }
 
-$apk = Get-ChildItem (Join-Path $Root "app\build\outputs\apk\$Variant") -Filter *.apk -ErrorAction SilentlyContinue |
+$apk = Get-ChildItem (Join-Path $Root "app\build\outputs\apk\headunit\$Variant") -Filter *.apk -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $apk) { throw "APK $Variant belum ada. Jalankan dengan -Build." }
 

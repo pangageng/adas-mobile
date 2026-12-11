@@ -48,11 +48,9 @@ android {
         targetSdk = 29
         versionCode = 26
         versionName = "1.10.0"
+        // Uji instrumentasi (flavor phone: layar Android Auto di emulator, workflow aa-test.yml)
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        ndk {
-            // HANYA 32-bit! TS10s = Unisoc UIS7862 + library F-Vision hanya armeabi-v7a
-            abiFilters += listOf("armeabi-v7a")
-        }
 
         externalNativeBuild {
             cmake {
@@ -78,6 +76,40 @@ android {
         }
     }
 
+    // ADAS Mobile: dua target dari satu kode.
+    //  - headunit: Lajur asli untuk head unit + dashcam F-Vision (32-bit saja, ID paket lama, aturan AGENTS.md §2.1).
+    //  - phone   : HP Android di dasbor + Android Auto. Tanpa pustaka vendor (lajur dari LaneDetector sendiri),
+    //              arm64-v8a + armeabi-v7a, ID paket sendiri sehingga bisa terpasang berdampingan dengan Lajur.
+    flavorDimensions += "target"
+    productFlavors {
+        create("headunit") {
+            dimension = "target"
+            isDefault = true
+            ndk {
+                // HANYA 32-bit! TS10s = Unisoc UIS7862 + library F-Vision hanya armeabi-v7a
+                abiFilters += listOf("armeabi-v7a")
+            }
+            buildConfigField("boolean", "PHONE", "false")
+            buildConfigField("int", "UPDATE_BUILD", "0")
+            buildConfigField("String", "UPDATE_REPO", "\"\"")
+        }
+        create("phone") {
+            dimension = "target"
+            applicationId = "com.adasmobile.app"
+            versionNameSuffix = "-phone"
+            // Tiap build CI naik (ADAS_BUILD_NUMBER = nomor run) → APK baru selalu bisa dipasang di atas yang lama.
+            versionCode = 1000 + (System.getenv("ADAS_BUILD_NUMBER")?.toIntOrNull() ?: 0)
+            // Sumber tombol "Cek update" (rilis GitHub publik, tag phone-N)
+            buildConfigField("String", "UPDATE_REPO", "\"pangageng/adas-mobile-releases\"")
+            buildConfigField("int", "UPDATE_BUILD", (System.getenv("ADAS_BUILD_NUMBER")?.toIntOrNull() ?: 0).toString())
+            ndk {
+                // HP modern banyak yang hanya 64-bit; v7a untuk HP lama
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
+            buildConfigField("boolean", "PHONE", "true")
+        }
+    }
+
     lint {
         // targetSdk 29 wajib (akses USB-storage mentah dashcam, lihat defaultConfig); APK sideload,
         // bukan Google Play. Hanya aturan Play ini yang dimatikan; pemeriksaan lint lain tetap jalan.
@@ -96,6 +128,9 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            // ADAS Mobile: CI menandatangani APK debug dengan kunci tetap (secret) → update tanpa uninstall.
+            // Tanpa kunci itu (build lokal) tetap kunci debug biasa.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
@@ -166,7 +201,17 @@ dependencies {
     // v0.9: panel peta OSM (Java murni, tanpa native -> aman untuk armeabi-v7a)
     implementation("org.osmdroid:osmdroid-android:6.1.18")
 
+    // Android Auto (Car App Library, kategori navigasi) — hanya build HP
+    "phoneImplementation"("androidx.car.app:app:1.7.0")
+    "phoneImplementation"("androidx.car.app:app-projected:1.7.0")
+
     testImplementation("junit:junit:4.13.2")
+    // Uji layar Android Auto di emulator (src/androidTestPhone, workflow aa-test.yml)
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test:rules:1.5.0")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.2.0")
+    "androidTestPhoneImplementation"("androidx.car.app:app-testing:1.7.0")
     // org.json asli untuk unit test (android.jar hanya berisi stub)
     testImplementation("org.json:json:20231013")
 }

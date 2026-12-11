@@ -5,7 +5,8 @@ import com.customadas.util.tr
 /** Kalimat suara peringatan EN/ID (v1.2 → v1.8 dua bahasa, murni). Singkat: TTS harus selesai < 2 s. */
 object AlertPhrases {
     val FCW_CRITICAL get() = tr("Brake!", "Awas, rem!")
-    val FCW_CAUTION get() = tr("Careful, too close", "Hati-hati, jarak terlalu dekat")
+    val FCW_CAUTION get() = tr("Keep your distance", "Jaga jarak")
+    val ROUGH_ROAD get() = tr("Rough road, slow down", "Jalan rusak, pelan-pelan")
     val LEAD_DEPARTED get() = tr("The car ahead is moving", "Mobil depan sudah jalan")
     val REST_LDW get() = tr("Drifting out of lane often, take a break", "Sering keluar lajur, sebaiknya istirahat")
 

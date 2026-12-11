@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -23,7 +23,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -59,29 +59,87 @@ jobs:
           python3 -I scripts/gen_device_table.py --check
           python3 -I -m unittest discover -s scripts -p 'test_*.py'
 
+      # Object detection model (YOLOv8n INT8, AGPL-3.0) is generated, not committed. Manual runs bake it into the APK.
+      - name: Export YOLO model (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -e
+          python3 -m venv /tmp/yolo-venv
+          . /tmp/yolo-venv/bin/activate
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "ultralytics<8.4.83" "tensorflow>=2.19" "tf_keras~=2.22.0" sng4onnx onnx_graphsurgeon ai-edge-litert onnx2tf
+          mkdir -p /tmp/yolo-export && cd /tmp/yolo-export
+          python "$GITHUB_WORKSPACE/scripts/export_yolo.py" --sizes 416
+          ls -l "$GITHUB_WORKSPACE/app/src/main/assets/"*.tflite
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: Unit tests and debug build
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+      # Kunci tetap untuk APK (secret ADAS_KEYSTORE_B64 + ADAS_KEYSTORE_PASSWORD). Tanpa secret: kunci debug runner
+      # (berubah tiap run → APK baru tidak bisa dipasang di atas yang lama).
+      - name: Signing key from secrets
+        env:
+          KS_B64: ${{ secrets.ADAS_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.ADAS_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "::warning::No ADAS_KEYSTORE_B64 secret; APK uses a throwaway debug key"; exit 0; fi
+          mkdir -p "$RUNNER_TEMP/ks"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks/adas-mobile.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=adasmobile\nkeyPassword=%s\n' "$RUNNER_TEMP/ks/adas-mobile.jks" "$KS_PW" "$KS_PW" > "$RUNNER_TEMP/ks/ks.properties"
+          echo "LAJUR_KEYSTORE_PROPERTIES=$RUNNER_TEMP/ks/ks.properties" >> "$GITHUB_ENV"
 
-      - name: Fail if the APK contains vendor libraries
+      - name: Unit tests and debug build
+        env:
+          ADAS_BUILD_NUMBER: ${{ github.run_number }}
+        run: ./gradlew testHeadunitDebugUnitTest testPhoneDebugUnitTest assembleDebug --no-daemon --stacktrace
+
+      - name: Fail if an APK contains vendor libraries
         run: |
           set -e
-          apk=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
-          echo "Checking $apk"
-          listing=$(unzip -Z1 "$apk")
           bad=0
-          for f in lib/armeabi-v7a/libAdasLib.so lib/armeabi-v7a/libuvccamera-lib.so \
-                   assets/adas/2102136405363718.dat assets/adas/210213640546278.dat; do
-            if printf '%s\n' "$listing" | grep -qxF "$f"; then
-              echo "::error::APK contains vendor file $f"; bad=1
-            fi
+          for apk in app/build/outputs/apk/headunit/debug/*.apk app/build/outputs/apk/phone/debug/*.apk; do
+            echo "Checking $apk"
+            listing=$(unzip -Z1 "$apk")
+            for f in libAdasLib.so libuvccamera-lib.so 2102136405363718.dat 210213640546278.dat; do
+              if printf '%s\n' "$listing" | grep -q "/$f\$"; then
+                echo "::error::$apk contains vendor file $f"; bad=1
+              fi
+            done
           done
-          if printf '%s\n' "$listing" | grep -q '^lib/arm64-v8a/'; then
-            echo "::error::APK contains arm64-v8a libraries (project is armeabi-v7a only)"; bad=1
+          # Head unit build stays 32-bit only (AGENTS.md §2.1); the phone build adds arm64-v8a on purpose.
+          hu=$(unzip -Z1 app/build/outputs/apk/headunit/debug/*.apk)
+          ph=$(unzip -Z1 app/build/outputs/apk/phone/debug/*.apk)
+          if printf '%s\n' "$hu" | grep -q '^lib/arm64-v8a/'; then
+            echo "::error::headunit APK contains arm64-v8a libraries (head unit build is armeabi-v7a only)"; bad=1
+          fi
+          if ! printf '%s\n' "$ph" | grep -q '^lib/arm64-v8a/'; then
+            echo "::error::phone APK has no arm64-v8a libraries"; bad=1
           fi
           exit $bad
+
+      # Artifact storage can be full; a prerelease on this private repo keeps the phone APK downloadable.
+      - name: Publish phone APK as prerelease (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          tag="phone-${GITHUB_RUN_NUMBER}"
+          cp app/build/outputs/apk/phone/debug/app-phone-debug.apk "adas-mobile-${tag}.apk"
+          gh release create "$tag" "adas-mobile-${tag}.apk" --prerelease --target "$GITHUB_SHA" \
+            --title "ADAS Mobile (HP) ${tag}" --notes "Debug build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}. Not road-tested."
+
+      # Tombol "Cek update" di app membaca repo PUBLIK pangageng/adas-mobile-releases (hanya APK, tanpa kode).
+      # Secret RELEASES_TOKEN = fine-grained token, Contents: read & write, hanya untuk repo itu.
+      - name: Publish phone APK to public update repo (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::No RELEASES_TOKEN secret; in-app update will not see this build"; exit 0; fi
+          tag="phone-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" "adas-mobile-${tag}.apk" --repo pangageng/adas-mobile-releases \
+            --title "ADAS Mobile ${tag}" --notes "Build ${GITHUB_RUN_NUMBER}. Not road-tested."
 
       - name: Upload test reports
         if: failure()

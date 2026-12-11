@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ADAS Mobile (flavor "phone"): HP di dasbor + Android Auto. Digabung dengan src/main/AndroidManifest.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Android Auto: app navigasi boleh menggambar di layar mobil (surface) -->
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+    <!-- Tombol "Cek update": buka pemasang Android untuk APK yang diunduh app ini -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- HP dipasang mendatar di dasbor: kamera belakang menghadap jalan, orientasi dikunci
+             supaya frame kamera selalu tegak (tidak terbalik saat HP diputar). -->
+        <activity
+            android:name=".MainActivity"
+            android:screenOrientation="landscape"
+            tools:node="merge" />
+
+        <!-- Layar HP mati saat Android Auto: service kamera tetap boleh memakai kamera & GPS di latar -->
+        <service
+            android:name=".service.AdasService"
+            android:foregroundServiceType="camera|location"
+            tools:node="merge" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
+
+        <service
+            android:name=".car.AdasCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+        </service>
+
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="3" />
+    </application>
+</manifest>

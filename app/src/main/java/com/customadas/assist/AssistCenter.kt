@@ -134,6 +134,14 @@ class AssistCenter(private val app: CustomAdasApplication) {
             }
         }
 
+        // ---- 3a. jalan rusak (ADAS Mobile: guncangan HP) ----
+        val rough = app.roughRoad
+        p.setRoadShake(rough.shaky(now))
+        if (prefs.roughRoad && rough.update(ego, now) && fcw == 0) {
+            if (prefs.alertSound) { sounder.soft(); if (prefs.alertVoice) voice?.speak(AlertPhrases.ROUGH_ROAD) }
+            banner(AlertPhrases.ROUGH_ROAD, AssistState.BANNER_ENGINE, now, 5000L)
+        }
+
         // ---- 3b. lampu lalu lintas (v1.9) ----
         if (prefs.greenLight || prefs.redLightWarning || prefs.longRedReminder) {
             val fresh = System.nanoTime() - p.lightNs < LIGHT_STALE_NS && !p.replay.isRunning
@@ -271,8 +279,12 @@ class AssistCenter(private val app: CustomAdasApplication) {
                 if (fcwRose && useVoice && v != null) v.speakUrgent(AlertPhrases.FCW_CRITICAL)
                 else if (!useVoice) v?.stop()                    // perilaku v1.0: diamkan navigasi
             }
-            AlertPolicy.Tone.FCW_CAUTION ->
-                if (!(useVoice && v != null && v.speakUrgent(AlertPhrases.FCW_CAUTION))) sounder.play(t)
+            // Waspada = lembut: nada pelan + suara biasa (tidak memotong navigasi). Nada keras & "Awas, rem!"
+            // hanya untuk kritis.
+            AlertPolicy.Tone.FCW_CAUTION -> {
+                sounder.soft()
+                if (useVoice && v != null) v.speak(AlertPhrases.FCW_CAUTION)
+            }
             AlertPolicy.Tone.LDW ->
                 if (!(useVoice && v != null && v.speakUrgent(AlertPhrases.ldw(ldw)))) sounder.play(t)
             AlertPolicy.Tone.NONE -> Unit

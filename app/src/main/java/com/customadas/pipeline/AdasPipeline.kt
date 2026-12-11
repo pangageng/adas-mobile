@@ -76,6 +76,8 @@ class AdasPipeline(
     val adas = AdasEngine(appContext, calibration)
     val yolo = YoloEngine(appContext)
     private val fusion = PerceptionFusion()
+    /** ADAS Mobile: jalan rusak / HP terguncang → FCW kritis butuh konfirmasi lebih lama. */
+    fun setRoadShake(shaky: Boolean) { fusion.roadShake = shaky }
     /** Estimasi horizon otomatis (dibaca wizard kalibrasi). */
     val autoHorizon get() = fusion.autoHorizon
     private val demo = DemoScenario()
@@ -217,6 +219,10 @@ class AdasPipeline(
         )
     }
 
+    /** ADAS Mobile: deteksi lajur + LDW sendiri bila pustaka vendor tidak ada (kamera HP / USB biasa). */
+    val visionLanes = com.customadas.adas.VisionLaneAdas()
+    @Volatile var ownLanes = true
+
     private fun loop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
         Log.i(TAG, "Worker mulai")
@@ -238,6 +244,7 @@ class AdasPipeline(
                 fusion.configure(c)
                 demo.configure(c)
                 if (adasOk) runCatching { adas.applyConfig(adasConfig) }
+                visionLanes.configure(c)
             }
             configDirty?.let { cfg ->
                 configDirty = null
@@ -302,7 +309,10 @@ class AdasPipeline(
             val egoKmh = if (replaying) replay.speedKmh else speed.currentKmh
             try {
                 if (adasEnabled) {
-                    val r = adas.process(frame, 1280, 720, egoKmh)
+                    // ADAS Mobile: tanpa libAdasLib vendor → deteksi lajur sendiri (format hasil sama)
+                    val r = if (adasOk) adas.process(frame, 1280, 720, egoKmh)
+                    else if (ownLanes) visionLanes.process(frame, egoKmh, adasConfig)
+                    else null
                     if (r != null) {
                         lastAdasResult = r
                         lastAdasNs = r.timestampNs
@@ -322,6 +332,7 @@ class AdasPipeline(
             val adasFresh = if (System.nanoTime() - lastAdasNs < ADAS_STALE_NS) lastAdasResult else null
             val dets = if (yoloEnabled && System.nanoTime() - latestDetsNs < YOLO_STALE_NS) latestDets.get()
             else emptyList()
+            fusion.fcwSensitivity = adasConfig.fcwSensitivity
             latestWorld.set(fusion.fuse(adasFresh, dets, egoKmh))
             pipelineFps.tick()
         }

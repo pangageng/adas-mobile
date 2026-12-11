@@ -270,6 +270,9 @@ private fun AssistGroup(prefs: AppPrefs, trips: List<Trip>, onChange: (AppPrefs)
     ToggleRow(tr("Long red light: get ready", "Lampu merah lama: siap-siap"), tr("A soft tone when stopped at the same red light for a minute", "Nada pelan bila sudah semenit berhenti di lampu merah yang sama"), prefs.longRedReminder) {
         onChange(prefs.copy(longRedReminder = it))
     }
+    if (com.customadas.BuildConfig.PHONE) ToggleRow(tr("Rough road", "Jalan rusak"), tr("A soft tone when the phone mount feels repeated bumps or potholes", "Nada pelan bila dudukan HP merasakan guncangan / lubang berulang"), prefs.roughRoad) {
+        onChange(prefs.copy(roughRoad = it))
+    }
     ToggleRow(tr("Red light ahead (experimental)", "Lampu merah di depan (eksperimental)"), tr("Above 30 km/h when a nearby traffic light is red. May be wrong — the road comes first", "Di atas 30 km/h bila lampu lalu lintas dekat berwarna merah. Bisa keliru — jalan tetap yang utama"), prefs.redLightWarning) {
         onChange(prefs.copy(redLightWarning = it))
     }
@@ -406,6 +409,7 @@ private fun RecordGroup(prefs: AppPrefs, session: SessionUi, eventsInfo: String,
 
 @Composable
 private fun SystemGroup(prefs: AppPrefs, onChange: (AppPrefs) -> Unit) {
+    if (com.customadas.update.AppUpdater.enabled) { UpdateSection(); Divider() }
     val srcs = listOf(AppPrefs.CAM_AUTO, AppPrefs.CAM_FVISION, AppPrefs.CAM_ANDROID)
     Segmented(tr("Camera source", "Sumber kamera"), listOf(tr("Auto", "Otomatis"), "F-Vision", tr("Android camera", "Kamera Android")),
         srcs.indexOf(prefs.cameraSource).coerceAtLeast(0),
@@ -805,6 +809,67 @@ private fun Segmented(title: String?, options: List<String>, selected: Int, sub:
             }
         }
         if (sub != null) Text(sub, color = c.dim, fontSize = HudType.Caption, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** ADAS Mobile: cek, unduh & pasang APK terbaru (tanpa uninstall — kunci tanda tangan sama). */
+@Composable
+private fun UpdateSection() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<com.customadas.update.AppUpdater.Release?>(null) }
+    val viaPlay = remember { com.customadas.update.AppUpdater.installedFromPlay(ctx) }
+    SectionTitle(tr("App update", "Update aplikasi"))
+    Hint(tr("Installed: build ", "Terpasang: build ") + BuildConfig.UPDATE_BUILD + " (" + BuildConfig.VERSION_NAME + ")" +
+        if (status.isNotEmpty()) " · $status" else "")
+    if (viaPlay) Hint(tr(
+        "Android Auto: this app is marked as installed from Google Play. Installing an update here would remove that mark " +
+            "and the app would disappear from Android Auto. The update is downloaded in the browser instead; install it with KingInstaller.",
+        "Android Auto: app ini tercatat dipasang dari Google Play. Memasang update di sini menghapus catatan itu dan app " +
+            "hilang dari Android Auto. Jadi update diunduh lewat browser; pasang dengan KingInstaller."))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val rel = found
+        PillButton2(
+            when {
+                busy -> tr("Please wait…", "Tunggu…")
+                rel != null && viaPlay -> tr("Download build ", "Unduh build ") + rel.build
+                rel != null -> tr("Download & install build ", "Unduh & pasang build ") + rel.build
+                else -> tr("Check for update", "Cek update")
+            }, primary = rel != null
+        ) {
+            if (busy) return@PillButton2
+            val up = com.customadas.update.AppUpdater
+            if (rel == null) {
+                busy = true; status = tr("checking…", "memeriksa…")
+                scope.launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { up.check() }
+                    busy = false
+                    when (r) {
+                        is com.customadas.update.AppUpdater.Check.Available -> { found = r.release; status = tr("build ", "build ") + r.release.build + tr(" is available", " tersedia") }
+                        is com.customadas.update.AppUpdater.Check.UpToDate -> status = tr("already the newest", "sudah yang terbaru")
+                        is com.customadas.update.AppUpdater.Check.Failed -> status = tr("check failed: ", "gagal cek: ") + r.reason
+                    }
+                }
+            } else if (viaPlay) {
+                status = tr("downloading in browser — then install with KingInstaller", "mengunduh di browser — lalu pasang dengan KingInstaller")
+                up.openInBrowser(ctx, rel)
+            } else if (!up.canInstall(ctx)) {
+                status = tr("allow \"Install unknown apps\" for this app, then tap again", "izinkan \"Pasang app tak dikenal\" untuk app ini, lalu ketuk lagi")
+                up.openInstallPermission(ctx)
+            } else {
+                busy = true; status = tr("downloading…", "mengunduh…")
+                scope.launch {
+                    val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        up.download(ctx, rel) { p -> scope.launch { status = tr("downloading ", "mengunduh ") + (p * 100).toInt() + " %" } }
+                    }
+                    busy = false
+                    if (f == null) status = tr("download failed — try again", "unduhan gagal — coba lagi")
+                    else { status = tr("opening installer…", "membuka pemasang…"); up.install(ctx, f) }
+                }
+            }
+        }
     }
 }
 

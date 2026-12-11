@@ -14,11 +14,11 @@ for a in "$@"; do
 done
 
 if [ "$BUILD" = 1 ]; then
-  task="assembleDebug"; [ "$VARIANT" = release ] && task="assembleRelease"
+  task="assembleHeadunitDebug"; [ "$VARIANT" = release ] && task="assembleHeadunitRelease"
   (cd "$ROOT" && ./gradlew "$task")
 fi
 
-APK="$(ls -t "$ROOT"/app/build/outputs/apk/"$VARIANT"/*.apk 2>/dev/null | head -n1 || true)"
+APK="$(ls -t "$ROOT"/app/build/outputs/apk/headunit/"$VARIANT"/*.apk 2>/dev/null | head -n1 || true)"
 [ -n "$APK" ] || { echo "APK $VARIANT belum ada. Jalankan dengan --build."; exit 1; }
 
 adb connect "$DEVICE"

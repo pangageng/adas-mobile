@@ -5,7 +5,8 @@ package com.customadas.service
  *
  * Prioritas: FCW kritis > FCW waspada > LDW.
  *  - FCW kritis (2): beep berulang tiap [FCW_CRITICAL_REPEAT_MS] selama masih kritis.
- *  - FCW waspada (1): satu beep saat MASUK keadaan waspada (bukan saat turun dari kritis).
+ *  - FCW waspada (1): satu nada lembut saat MASUK keadaan waspada (bukan saat turun dari kritis), paling sering
+ *    tiap [FCW_CAUTION_COOLDOWN_MS] (jarak naik-turun di sekitar ambang tidak berbunyi terus).
  *  - LDW (1/2/3): satu bunyi saat mulai keluar lajur, cooldown [LDW_COOLDOWN_MS].
  */
 class AlertPolicy {
@@ -16,8 +17,10 @@ class AlertPolicy {
     private var prevLdw = 0
     private var lastCriticalMs = Long.MIN_VALUE / 2
     private var lastLdwMs = Long.MIN_VALUE / 2
+    private var lastCautionMs = Long.MIN_VALUE / 2
 
     fun reset() {
+        lastCautionMs = Long.MIN_VALUE / 2
         prevFcw = 0
         prevLdw = 0
         lastCriticalMs = Long.MIN_VALUE / 2
@@ -38,7 +41,10 @@ class AlertPolicy {
             }
             return Tone.NONE
         }
-        if (fcwState == 1 && fcwRose) return Tone.FCW_CAUTION
+        if (fcwState == 1 && fcwRose && nowMs - lastCautionMs >= FCW_CAUTION_COOLDOWN_MS) {
+            lastCautionMs = nowMs
+            return Tone.FCW_CAUTION
+        }
         if (ldwStarted && fcwState == 0 && nowMs - lastLdwMs >= LDW_COOLDOWN_MS) {
             lastLdwMs = nowMs
             return Tone.LDW
@@ -49,5 +55,6 @@ class AlertPolicy {
     companion object {
         const val FCW_CRITICAL_REPEAT_MS = 700L
         const val LDW_COOLDOWN_MS = 2500L
+        const val FCW_CAUTION_COOLDOWN_MS = 8000L
     }
 }

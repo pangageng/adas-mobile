@@ -37,6 +37,9 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
         private set
     override val fps = FpsCounter()
     override val hasNativePreview = false
+    /** ADAS Mobile: HFOV lensa terpilih dari karakteristik Camera2 (NaN = tidak diketahui). */
+    @Volatile var lensHfovDeg = Float.NaN
+        private set
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
@@ -69,6 +72,12 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
             message = tr("No Android camera found", "Kamera Android tidak ditemukan")
             return false
         }
+        lensHfovDeg = try {
+            val ch = mgr.getCameraCharacteristics(id)
+            val sw = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.width ?: 0f
+            val fl = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+            com.customadas.util.PhoneMount.hfovDeg(sw, fl)
+        } catch (e: Exception) { Float.NaN }
         val size = try { pickSize(mgr, id) } catch (e: Exception) { null }
         if (size == null) {
             status = FVisionCamera.Status.OPEN_FAILED

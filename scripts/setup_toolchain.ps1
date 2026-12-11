@@ -144,5 +144,5 @@ try {
 
 Write-Host "`nSelesai. Cek lisensi kamera di license.properties, lalu build:" -ForegroundColor Green
 Write-Host "  `$env:JAVA_HOME='$jdk'; `$env:TEMP='$shortTmp'; `$env:TMP='$shortTmp'"
-Write-Host "  .\gradlew.bat testDebugUnitTest assembleDebug"
+Write-Host "  .\gradlew.bat testHeadunitDebugUnitTest assembleHeadunitDebug"
 Write-Host "  powershell -File scripts\install.ps1 -Device 192.168.1.10:44867"

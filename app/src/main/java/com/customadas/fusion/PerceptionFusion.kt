@@ -34,6 +34,13 @@ import kotlin.math.min
  * kamera maupun onDrawFrame.
  */
 class PerceptionFusion {
+    /** Peringatan bertingkat: level mentah harus bertahan dulu ([FcwGate]). */
+    private val fcwGate = FcwGate()
+    /** Jalan rusak / HP terguncang (dari [com.customadas.assist.RoughRoad]) → "REM!" butuh konfirmasi lebih lama. */
+    @Volatile var roadShake = false
+    /** AdasConfig.fcwSensitivity: 0 rendah (bawaan) · 1 sedang · 2 tinggi → ambang TTC. */
+    @Volatile var fcwSensitivity = 0
+
 
     private val projector = GroundProjector()
     private val estimator = DistanceEstimator(GroundProjector())
@@ -91,7 +98,7 @@ class PerceptionFusion {
         val objects = track(nObs, nowNs)
 
         val fcwVendor = adas?.fcw?.state ?: 0
-        val fcwTtc = ttcAlert(objects, egoSpeedKmh)
+        val fcwTtc = fcwGate.update(ttcAlert(objects, egoSpeedKmh), nowNs / 1_000_000L, roadShake)
         val ldwState = ldw?.state ?: 0
 
         return WorldState(
@@ -307,17 +314,28 @@ class PerceptionFusion {
     // ------------------------------------------------------------------
     private fun ttcAlert(objects: List<FusedObject>, egoSpeedKmh: Float): Int {
         if (egoSpeedKmh < FCW_MIN_SPEED_KMH) return 0
-        val halfLane = cal.laneWidthM / 2f
+        // Koridor jalur mobil sendiri (bukan selebar lajur): motor/mobil parkir di samping tidak memicu.
+        val half = min(cal.laneWidthM / 2f, cal.vehicleWidthM / 2f + CORRIDOR_MARGIN_M)
+        val ttcWarn = when (fcwSensitivity) { 2 -> 3.2f; 1 -> TTC_WARN_S; else -> 2.2f }
+        val ttcCrit = when (fcwSensitivity) { 2 -> 1.8f; 1 -> TTC_CRITICAL_S; else -> 1.3f }
         var level = 0
         for (o in objects) {
-            if (!o.isValid || abs(o.position.x) > halfLane) continue
+            if (!o.isValid || abs(o.position.x) > half || o.confidence < FCW_MIN_CONF) continue
             if (!isVehicle(o.classId) && o.classId != CLASS_PERSON) continue
             val closingMs = -o.relativeSpeedKmh / 3.6f
             if (o.distanceM < CRITICAL_DIST_M) {
-                level = 2
-            } else if (closingMs > 0.5f) {
+                // Sangat dekat: kritis hanya bila benar-benar MENDEKAT; kalau sekadar beriringan (motor di depan
+                // saat macet) cukup waspada.
+                level = if (closingMs > CRITICAL_CLOSING_MS) 2 else max(level, 1)
+            } else if (egoSpeedKmh >= HEADWAY_MIN_KMH && isVehicle(o.classId) &&
+                o.distanceM / (egoSpeedKmh / 3.6f) < HEADWAY_WARN_S) {
+                // ADAS Mobile: pemantau jarak (headway) — terlalu menempel walau tidak sedang mendekat
+                level = max(level, 1)
+            }
+            if (level < 2 && closingMs > 0.5f) {
                 val ttc = o.distanceM / closingMs
-                if (ttc < TTC_CRITICAL_S) level = 2 else if (ttc < TTC_WARN_S) level = max(level, 1)
+                if (ttc < ttcCrit && closingMs >= CRITICAL_CLOSING_MS) level = 2
+                else if (ttc < ttcWarn) level = max(level, 1)
             }
             if (level == 2) break
         }
@@ -359,8 +377,17 @@ class PerceptionFusion {
         private const val MAX_LANE_RANGE_M = 80f
         private const val FCW_MIN_SPEED_KMH = 15f
         private const val TTC_WARN_S = 2.7f
+        /** Jarak waktu ke kendaraan depan di bawah ini (≥ [HEADWAY_MIN_KMH]) = waspada "jaga jarak". */
+        private const val HEADWAY_WARN_S = 0.8f
+        private const val HEADWAY_MIN_KMH = 40f
         private const val TTC_CRITICAL_S = 1.5f
         private const val CRITICAL_DIST_M = 4f
+        /** Kecepatan mendekat minimum (m/s, ±5 km/h) untuk "REM!"; di bawah ini paling tinggi waspada. */
+        private const val CRITICAL_CLOSING_MS = 1.5f
+        /** Setengah lebar mobil + ini = setengah koridor FCW (m). */
+        private const val CORRIDOR_MARGIN_M = 0.4f
+        /** Deteksi YOLO yang ragu tidak boleh memicu peringatan. */
+        private const val FCW_MIN_CONF = 0.45f
 
         private val EMPTY = FloatArray(0)
         private val NO_CARS = emptyArray<CarInfo>()

@@ -30,7 +30,8 @@ object SettingsCatalog {
         Group("Assistant", "Asisten", listOf("batas kecepatan", "toleransi", "rambu", "mobil depan", "istirahat", "lelah", "perjalanan", "trip",
             "speed limit", "tolerance", "sign", "car ahead", "rest", "fatigue", "journey",
             "lampu lalu lintas", "lampu hijau", "lampu merah", "kamera kecepatan", "tilang", "gerbang tol", "tol", "mesin", "suhu", "aki",
-            "traffic light", "green light", "red light", "speed camera", "toll gate", "toll", "engine", "temperature", "battery")),
+            "traffic light", "green light", "red light", "speed camera", "toll gate", "toll", "engine", "temperature", "battery",
+            "jalan rusak", "lubang", "guncangan", "rough road", "pothole", "bump")),
         Group("Display", "Tampilan", listOf("tema", "terang", "gelap", "siang", "malam", "otomatis", "lampu", "hujan", "cuaca", "open-meteo",
             "kabut", "mendung", "badai", "petir", "salju", "gerimis", "bahasa",
             "theme", "light", "dark", "day", "night", "auto", "headlights", "rain", "weather", "fog", "cloud", "storm",
@@ -45,7 +46,8 @@ object SettingsCatalog {
             "jarak", "skala", "lebar lajur", "intrinsik", "ekstrinsik", "pitch",
             "calibration", "checkerboard", "distortion", "camera height", "distance", "scale", "lane width", "intrinsics", "extrinsics")),
         Group("System", "Sistem", listOf("yolo", "model", "versi", "lisensi", "version", "license",
-            "sumber kamera", "kamera android", "camera2", "f-vision", "dashcam", "camera source", "android camera"))
+            "sumber kamera", "kamera android", "camera2", "f-vision", "dashcam", "camera source", "android camera",
+            "update", "pembaruan", "perbarui", "upgrade"))
     )
 
     /** Indeks grup yang cocok dengan [query] (judul atau kata kunci, tanpa beda huruf besar/diakritik); kosong = semua. */

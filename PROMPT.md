@@ -97,7 +97,7 @@ Follow the ground rules below for the whole session.
 - YOLO model: `python scripts/export_yolo.py --sizes 416` in a Python virtual environment (it installs
   Ultralytics and downloads the YOLOv8n weights). If I decline, the app still builds and runs without object
   detection.
-- `gradlew testDebugUnitTest assembleDebug` (`gradlew.bat` on Windows) must pass before you install anything.
+- `gradlew testHeadunitDebugUnitTest assembleHeadunitDebug` (`gradlew.bat` on Windows) must pass before you install anything.
 
 ## 5. Tier 2 only: vendor files and license
 
@@ -114,11 +114,11 @@ Follow the ground rules below for the whole session.
   me to check that ADAS is activated in the dashcam app, or to fill `license.properties` in myself from
   `license.properties.example`. Without a license Lajur still runs with the camera and YOLO, but not the vendor
   lane and collision detection.
-- Rebuild: `gradlew assembleDebug`.
+- Rebuild: `gradlew assembleHeadunitDebug`.
 
 ## 6. Install and first run
 
-- `adb -s <serial> install -r -g app/build/outputs/apk/debug/app-debug.apk`
+- `adb -s <serial> install -r -g app/build/outputs/apk/headunit/debug/app-headunit-debug.apk`
   (or `scripts/install.ps1 -Device <serial>` / `scripts/install.sh <serial>`).
 - **Tier 2:** if the probe listed a stock dashcam app as running, ask me which I prefer:
   (a) stop it for now — `am force-stop <package>`; it may start again by itself when the dashcam reconnects —
