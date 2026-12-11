@@ -108,6 +108,27 @@ object AppUpdater {
             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /**
+     * Android Auto hanya menampilkan app Car App Library yang tercatat dipasang dari Google Play. Bila app dipasang
+     * lewat KingInstaller (installer = Play), memasang update lewat pemasang biasa menghapus catatan itu → app hilang
+     * dari peluncur Android Auto. Dalam kasus itu update diunduh lewat browser (ke Download) untuk dipasang ulang
+     * dengan KingInstaller.
+     */
+    fun installedFromPlay(ctx: Context): Boolean = try {
+        val pm = ctx.packageManager
+        val src = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            pm.getInstallSourceInfo(ctx.packageName).installingPackageName
+        else @Suppress("DEPRECATION") pm.getInstallerPackageName(ctx.packageName)
+        src == PLAY_STORE
+    } catch (e: Exception) { false }
+
+    const val PLAY_STORE = "com.android.vending"
+
+    /** Buka URL APK di browser → tersimpan di folder Download. */
+    fun openInBrowser(ctx: Context, r: Release) {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.apkUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     fun install(ctx: Context, apk: File) {
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.updates", apk)
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")

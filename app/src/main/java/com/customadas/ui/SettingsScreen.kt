@@ -820,14 +820,21 @@ private fun UpdateSection() {
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<com.customadas.update.AppUpdater.Release?>(null) }
+    val viaPlay = remember { com.customadas.update.AppUpdater.installedFromPlay(ctx) }
     SectionTitle(tr("App update", "Update aplikasi"))
     Hint(tr("Installed: build ", "Terpasang: build ") + BuildConfig.UPDATE_BUILD + " (" + BuildConfig.VERSION_NAME + ")" +
         if (status.isNotEmpty()) " · $status" else "")
+    if (viaPlay) Hint(tr(
+        "Android Auto: this app is marked as installed from Google Play. Installing an update here would remove that mark " +
+            "and the app would disappear from Android Auto. The update is downloaded in the browser instead; install it with KingInstaller.",
+        "Android Auto: app ini tercatat dipasang dari Google Play. Memasang update di sini menghapus catatan itu dan app " +
+            "hilang dari Android Auto. Jadi update diunduh lewat browser; pasang dengan KingInstaller."))
     Row(verticalAlignment = Alignment.CenterVertically) {
         val rel = found
         PillButton2(
             when {
                 busy -> tr("Please wait…", "Tunggu…")
+                rel != null && viaPlay -> tr("Download build ", "Unduh build ") + rel.build
                 rel != null -> tr("Download & install build ", "Unduh & pasang build ") + rel.build
                 else -> tr("Check for update", "Cek update")
             }, primary = rel != null
@@ -845,6 +852,9 @@ private fun UpdateSection() {
                         is com.customadas.update.AppUpdater.Check.Failed -> status = tr("check failed: ", "gagal cek: ") + r.reason
                     }
                 }
+            } else if (viaPlay) {
+                status = tr("downloading in browser — then install with KingInstaller", "mengunduh di browser — lalu pasang dengan KingInstaller")
+                up.openInBrowser(ctx, rel)
             } else if (!up.canInstall(ctx)) {
                 status = tr("allow \"Install unknown apps\" for this app, then tap again", "izinkan \"Pasang app tak dikenal\" untuk app ini, lalu ketuk lagi")
                 up.openInstallPermission(ctx)
