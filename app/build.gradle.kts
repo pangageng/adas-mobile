@@ -90,6 +90,8 @@ android {
                 abiFilters += listOf("armeabi-v7a")
             }
             buildConfigField("boolean", "PHONE", "false")
+            // Nama yang dilihat pengemudi (sama dengan @string/app_name flavor ini)
+            buildConfigField("String", "APP_NAME", "\"Lajur\"")
             buildConfigField("int", "UPDATE_BUILD", "0")
             buildConfigField("String", "UPDATE_REPO", "\"\"")
         }
@@ -107,6 +109,7 @@ android {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
             buildConfigField("boolean", "PHONE", "true")
+            buildConfigField("String", "APP_NAME", "\"ADAS Mobile\"")
         }
     }
 

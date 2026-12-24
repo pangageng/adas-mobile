@@ -81,7 +81,7 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
         if (opening) return false
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             status = FVisionCamera.Status.USB_PERMISSION
-            message = tr("Allow the camera permission for Lajur", "Izinkan akses kamera untuk Lajur")
+            message = tr("Allow the camera permission for ${com.customadas.BuildConfig.APP_NAME}", "Izinkan akses kamera untuk ${com.customadas.BuildConfig.APP_NAME}")
             return false
         }
         stop()

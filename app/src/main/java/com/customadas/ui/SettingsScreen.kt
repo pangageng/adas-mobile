@@ -148,7 +148,7 @@ fun SettingsScreen(
                     if (matches.isEmpty()) Text(tr("No matches", "Tidak ada yang cocok"), color = c.dim, fontSize = HudType.Caption,
                         modifier = Modifier.padding(start = 28.dp, top = 8.dp))
                 }
-                Text("Lajur ${BuildConfig.VERSION_NAME}" + if (licenseText.isNotEmpty()) " · $licenseText" else "",
+                Text(appVersionLabel() + if (licenseText.isNotEmpty()) " · $licenseText" else "",
                     color = c.dim, fontSize = HudType.Small, modifier = Modifier.padding(start = 28.dp, end = 12.dp))
             }
 
@@ -411,13 +411,18 @@ private fun RecordGroup(prefs: AppPrefs, session: SessionUi, eventsInfo: String,
     }
 }
 
+/** HP: nomor build saja, yaitu angka yang dipakai "Update aplikasi"; head unit: nomor versi. */
+private fun appVersionLabel(): String =
+    if (BuildConfig.PHONE) "${BuildConfig.APP_NAME} build ${BuildConfig.UPDATE_BUILD}"
+    else "${BuildConfig.APP_NAME} ${BuildConfig.VERSION_NAME}"
+
 @Composable
 private fun SystemGroup(prefs: AppPrefs, onChange: (AppPrefs) -> Unit) {
     if (com.customadas.update.AppUpdater.enabled) { UpdateSection(); Divider() }
     if (BuildConfig.PHONE) {
         ToggleRow(tr("Keep the phone cool", "Hemat panas"),
-            tr("Detection about 7×/s instead of 15, 3D at 15 fps, and the phone screen goes dark after 20 s while Android Auto shows Lajur (tap to wake). Turn off for the fastest detection.",
-                "Deteksi ±7×/detik (bukan 15), 3D 15 fps, dan layar HP gelap setelah 20 detik selama Android Auto menampilkan Lajur (ketuk untuk menyalakan). Matikan untuk deteksi tercepat."),
+            tr("Detection about 7×/s instead of 15, 3D at 15 fps, and the phone screen goes dark after 20 s while Android Auto shows ${BuildConfig.APP_NAME} (tap to wake). Turn off for the fastest detection.",
+                "Deteksi ±7×/detik (bukan 15), 3D 15 fps, dan layar HP gelap setelah 20 detik selama Android Auto menampilkan ${BuildConfig.APP_NAME} (ketuk untuk menyalakan). Matikan untuk deteksi tercepat."),
             prefs.coolMode) { onChange(prefs.copy(coolMode = it)) }
         ToggleRow(tr("Night camera", "Kamera malam"),
             tr("On dark roads while moving: shorter exposure for less motion blur. The image can be a little darker and the phone a little warmer; off automatically when the phone is hot.",
@@ -837,7 +842,7 @@ private fun UpdateSection() {
     var found by remember { mutableStateOf<com.customadas.update.AppUpdater.Release?>(null) }
     val viaPlay = remember { com.customadas.update.AppUpdater.installedFromPlay(ctx) }
     SectionTitle(tr("App update", "Update aplikasi"))
-    Hint(tr("Installed: build ", "Terpasang: build ") + BuildConfig.UPDATE_BUILD + " (" + BuildConfig.VERSION_NAME + ")" +
+    Hint(tr("Installed: build ", "Terpasang: build ") + BuildConfig.UPDATE_BUILD +
         if (status.isNotEmpty()) " · $status" else "")
     if (viaPlay) Hint(tr(
         "Android Auto: this app is marked as installed from Google Play. Installing an update here would remove that mark " +

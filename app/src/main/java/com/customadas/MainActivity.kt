@@ -565,7 +565,7 @@ class MainActivity : ComponentActivity() {
         }
         try {
             startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            Toast.makeText(this, tr("Come back to Lajur after ${if (waze) "Waze" else "Google Maps"} navigation starts", "Kembali ke Lajur setelah navigasi ${if (waze) "Waze" else "Google Maps"} dimulai"), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr("Come back to ${BuildConfig.APP_NAME} after ${if (waze) "Waze" else "Google Maps"} navigation starts", "Kembali ke ${BuildConfig.APP_NAME} setelah navigasi ${if (waze) "Waze" else "Google Maps"} dimulai"), Toast.LENGTH_LONG).show()
             window.decorView.postDelayed({
                 try {
                     startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))

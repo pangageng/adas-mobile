@@ -1038,7 +1038,7 @@ private fun Splash(state: HudState, pal: HudPalette, onSkip: () -> Unit) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.size(160.dp).graphicsLayer { rotationZ = rot }) { drawEgoTop(pal) }
-            Text("Lajur", color = pal.text, fontSize = HudType.H2, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
+            Text(com.customadas.BuildConfig.APP_NAME, color = pal.text, fontSize = HudType.H2, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
             Text(splashStatus(state), color = pal.dim, fontSize = HudType.Title, modifier = Modifier.padding(top = 6.dp))
             Text(tr("Tap to skip", "Ketuk untuk lewati"), color = pal.dim.copy(alpha = 0.7f), fontSize = HudType.Caption, modifier = Modifier.padding(top = 28.dp))
         }

@@ -178,7 +178,7 @@ class AdasService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_adas)
-            .setContentTitle(tr("Lajur active", "Lajur aktif"))
+            .setContentTitle(tr("${com.customadas.BuildConfig.APP_NAME} active", "${com.customadas.BuildConfig.APP_NAME} aktif"))
             .setContentText(tr("Watching the lane & distance to the vehicle ahead", "Memantau lajur & jarak kendaraan di depan"))
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "HENTIKAN", stop).build())
