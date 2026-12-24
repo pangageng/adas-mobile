@@ -71,8 +71,10 @@ class AssistCenter(private val app: CustomAdasApplication) {
         voice = v
         running = true
         sounder.start()
-        policy.reset(); limitTracker.reset(); lead.reset(); trigger.reset()
+        policy.reset(); limitTracker.reset(); lead.reset(); trigger.reset(); app.crash.reset()
         lights.reset(); cameraAlerter.reset(); engine.reset()
+        events.preS = app.settings.current.eventPreS
+        events.postS = app.settings.current.eventPostS
         events.start()
         handler.post(tick)
     }
@@ -230,13 +232,18 @@ class AssistCenter(private val app: CustomAdasApplication) {
         // ---- 4. rekam kejadian ----
         events.enabled = prefs.eventRec
         events.keep = prefs.eventKeep
+        events.preS = prefs.eventPreS
+        events.postS = prefs.eventPostS
         val fresh = p.demoMode || sp.source == "OBD" || sp.source == "GPS"
-        val reason = if (manualPending) { manualPending = false; EventTrigger.Reason.MANUAL }
+        val crashed = app.crash.consume() && prefs.crashRec && !p.demoMode && !p.replay.isRunning
+        val reason = if (crashed) EventTrigger.Reason.CRASH
+            else if (manualPending) { manualPending = false; EventTrigger.Reason.MANUAL }
             else trigger.update(ego, fresh, fcw, now)
         if (reason != null && prefs.eventRec) {
             val wasRecording = events.recording
             events.trigger(reason.tag)
             if (!wasRecording) trip.onEvent()
+            if (reason == EventTrigger.Reason.CRASH) banner(tr("Impact detected, saving recording", "Benturan terdeteksi, rekaman disimpan"), AssistState.BANNER_EVENT, now, 5000L)
             if (reason == EventTrigger.Reason.MANUAL) banner(tr("Event saved", "Kejadian disimpan"), AssistState.BANNER_EVENT, now, 2500L)
         }
 

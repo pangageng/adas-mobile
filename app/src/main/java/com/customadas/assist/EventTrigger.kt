@@ -6,7 +6,7 @@ package com.customadas.assist
  * Sampel kecepatan disimpan di ring tetap (tanpa alokasi per tick).
  */
 class EventTrigger {
-    enum class Reason(val tag: String) { FCW("fcw"), BRAKE("rem"), MANUAL("manual") }
+    enum class Reason(val tag: String) { FCW("fcw"), BRAKE("rem"), CRASH("benturan"), MANUAL("manual") }
 
     private val ts = LongArray(N)
     private val vs = FloatArray(N)
@@ -55,5 +55,17 @@ object EventRetention {
     fun toDelete(names: List<String>, keep: Int): List<String> {
         if (keep <= 0 || names.size <= keep) return emptyList()
         return names.sorted().take(names.size - keep)
+    }
+
+    /** Seperti di atas, ditambah batas jumlah frame semua kejadian; kejadian terbaru tidak pernah dihapus. */
+    fun toDelete(names: List<String>, keep: Int, maxFrames: Int, framesOf: (String) -> Int): List<String> {
+        val byCount = toDelete(names, keep)
+        val rest = names.sortedDescending().dropLast(byCount.size)
+        var sum = 0
+        for ((i, n) in rest.withIndex()) {
+            sum += framesOf(n)
+            if (sum > maxFrames && i > 0) return byCount + rest.drop(i)
+        }
+        return byCount
     }
 }

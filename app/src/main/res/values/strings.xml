@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Lajur</string>
+    <string name="nav_listener_label">Lajur navigasi</string>
     <string name="app_name_short">ADAS KW</string>
     
     <!-- Camera permissions -->
