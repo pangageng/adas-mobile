@@ -700,6 +700,7 @@ private fun problems(s: HudState): List<Pair<String, Color>> {
     // ADAS Mobile: tanpa pustaka vendor, lajur berasal dari LaneDetector sendiri → bukan masalah
     if (s.adasEnabled && s.adasState != AdasEngine.State.READY && !com.customadas.BuildConfig.PHONE) out += "ADAS" to adasColor(s)
     if (!s.demoMode && s.replayInfo.isEmpty() && s.cameraStatus != FVisionCamera.Status.STREAMING) out += tr("Camera", "Kamera") to cameraColor(s)
+    if (s.assist.cameraDark) out += tr("Too dark", "Terlalu gelap") to HudAmber
     if (!s.demoMode && s.replayInfo.isEmpty() && s.speedSource != "OBD" && !s.gpsFix) out += "GPS" to HudAmber
     if (s.thermalLevel != ThermalMonitor.Level.NORMAL) {
         out += (if (s.tempC.isNaN()) tr("Hot", "Panas") else String.format(Locale.US, "%.0f°C", s.tempC)) to thermalColor(s)

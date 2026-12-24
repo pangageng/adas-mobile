@@ -52,6 +52,7 @@ class CustomAdasApplication : Application() {
         pipeline.setYoloModel(p.yoloModel)
         pipeline.cameraSource = p.cameraSource
         pipeline.coolMode = p.coolMode
+        pipeline.nightCamera = p.nightCamera
         speed.configureObd(p.obdEnabled, p.obdAddress)
         nav.voiceEnabled = p.navVoice
         nav.externalEnabled = p.navExternal

@@ -43,6 +43,7 @@ class AssistCenter(private val app: CustomAdasApplication) {
     private val trigger = EventTrigger()
     private val fatigue = FatigueMonitor()
     private val trip = TripTracker()
+    private val darkAlerter = DarkViewAlerter()
     private val lights = TrafficLightMonitor()
     private val cameraAlerter = SpeedCameraAlerter()
     private val engine = EngineMonitor()
@@ -140,6 +141,13 @@ class AssistCenter(private val app: CustomAdasApplication) {
         if (prefs.roughRoad && rough.update(ego, now) && fcw == 0) {
             if (prefs.alertSound) { sounder.soft(); if (prefs.alertVoice) voice?.speak(AlertPhrases.ROUGH_ROAD) }
             banner(AlertPhrases.ROUGH_ROAD, AssistState.BANNER_ENGINE, now, 5000L)
+        }
+
+        // ---- 3a'. kamera terlalu gelap (ADAS Mobile) ----
+        val dark = prefs.darkWarning && p.cameraDark
+        if (fcw == 0 && darkAlerter.update(dark, ego, now)) {
+            if (prefs.alertSound) { sounder.chime(); if (prefs.alertVoice) voice?.speak(AlertPhrases.CAMERA_DARK) }
+            banner(AlertPhrases.CAMERA_DARK, AssistState.BANNER_CAMERA, now, 8000L)
         }
 
         // ---- 3b. lampu lalu lintas (v1.9) ----
@@ -251,6 +259,7 @@ class AssistCenter(private val app: CustomAdasApplication) {
             banner = bannerText,
             bannerKind = bannerKind,
             recording = events.recording,
+            cameraDark = dark,
             tripKm = if (trip.active) kotlin.math.round(trip.distanceM / 100f) / 10f else -1f,
             tripMin = (fatigue.drivingMs / 60_000L).toInt()
         )

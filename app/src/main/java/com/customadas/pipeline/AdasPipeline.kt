@@ -142,6 +142,14 @@ class AdasPipeline(
     @Volatile var frameLuma = Float.NaN
     private var lumaMs = 0L
         private set
+    /** ADAS Mobile: gambar kamera terlalu gelap untuk mengenali objek ([com.customadas.assist.DarkView]). */
+    @Volatile var cameraDark = false
+        private set
+    private val darkView = com.customadas.assist.DarkView()
+    /** ADAS Mobile: AppPrefs.nightCamera. */
+    @Volatile var nightCamera = true
+
+    private fun noFrameLight() { frameLuma = Float.NaN; darkView.reset(); cameraDark = false }
 
     @Volatile private var running = false
     @Volatile private var calibDirty = true
@@ -267,7 +275,7 @@ class AdasPipeline(
             }
 
             if (demoMode) {
-                frameLuma = Float.NaN
+                noFrameLight()
                 val ego = demo.egoSpeedKmh
                 val world = fusion.fuse(demo.adasResult(), demo.detections(), ego)
                 latestWorld.set(world)
@@ -287,7 +295,7 @@ class AdasPipeline(
             // Kamera: (re)connect bila belum streaming
             val replaying = replay.isRunning
             if (!replaying && camera.status != FVisionCamera.Status.STREAMING) {
-                frameLuma = Float.NaN
+                noFrameLight()
                 val now = System.currentTimeMillis()
                 if (!yoloInitDone && now < yoloWaitDeadline) {   // lihat [yoloInitDone]
                     sleepQuietly(50)
@@ -326,7 +334,16 @@ class AdasPipeline(
                 }
                 sourceFps = if (replaying) REPLAY_FPS else camera.fps.fps
                 val nowMs = System.currentTimeMillis()
-                if (nowMs - lumaMs >= 1000L) { lumaMs = nowMs; frameLuma = com.customadas.assist.Headlights.meanLuma(frame, 1280, 720) }
+                if (nowMs - lumaMs >= 1000L) {
+                    lumaMs = nowMs
+                    frameLuma = com.customadas.assist.Headlights.meanLuma(frame, 1280, 720)
+                    if (com.customadas.BuildConfig.PHONE) {
+                        val mono = android.os.SystemClock.elapsedRealtime()
+                        cameraDark = darkView.update(frame, 1280, 720, mono)
+                        if (!replaying && camera === androidCamera) androidCamera.updateNight(nightCamera, egoKmh,
+                            thermalLevel >= ThermalMonitor.Level.HOT, cameraDark, mono)
+                    }
+                }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error proses frame", t)
             } finally {
