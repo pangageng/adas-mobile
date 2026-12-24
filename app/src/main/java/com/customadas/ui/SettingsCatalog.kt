@@ -41,7 +41,7 @@ object SettingsCatalog {
         Group("Speed (OBD)", "Kecepatan (OBD)", listOf("obd", "elm327", "bluetooth", "gps", "kecepatan", "speed",
             "rpm", "suhu mesin", "aki", "tegangan", "kode kerusakan", "dtc", "check engine", "coolant", "battery", "voltage", "fault code")),
         Group("Recording & data", "Rekaman & data", listOf("rekam", "kejadian", "dataset", "sesi", "replay", "putar ulang", "fine-tune",
-            "record", "incident", "session", "playback")),
+            "record", "incident", "session", "playback", "benturan", "tabrakan", "impact", "crash", "durasi", "detik", "menit", "sebelum", "sesudah", "duration", "before", "after")),
         Group("Camera calibration", "Kalibrasi kamera", listOf("kalibrasi", "hfov", "papan catur", "distorsi", "horizon", "tinggi kamera",
             "jarak", "skala", "lebar lajur", "intrinsik", "ekstrinsik", "pitch",
             "calibration", "checkerboard", "distortion", "camera height", "distance", "scale", "lane width", "intrinsics", "extrinsics")),

@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.customadas.BuildConfig
+import com.customadas.util.EventWindow
 import com.customadas.adas.AdasConfig
 import com.customadas.assist.Trip
 import com.customadas.fusion.AutoHorizon
@@ -375,10 +376,20 @@ private fun SpeedGroup(prefs: AppPrefs, obdDevices: List<Pair<String, String>>, 
 @Composable
 private fun RecordGroup(prefs: AppPrefs, session: SessionUi, eventsInfo: String, onToggleSessionRec: () -> Unit,
                         onReplay: (String?) -> Unit, onChange: (AppPrefs) -> Unit) {
-    ToggleRow(tr("Record incidents automatically", "Rekam kejadian otomatis"), tr("Critical FCW, hard braking, or long-press the 3D view: 10 s before + 10 s after", "FCW kritis, rem mendadak, atau tahan layar 3D: 10 s sebelum + 10 s sesudah"),
+    ToggleRow(tr("Record incidents automatically", "Rekam kejadian otomatis"), tr("Critical FCW, hard braking, or long-press the 3D view", "FCW kritis, rem mendadak, atau tahan layar 3D"),
         prefs.eventRec) { onChange(prefs.copy(eventRec = it)) }
     if (prefs.eventRec) {
-        Stepper(tr("Keep latest incidents", "Simpan kejadian terakhir"), tr("Oldest are deleted automatically (±6 MB each)", "Yang tertua dihapus otomatis (±6 MB per kejadian)"), prefs.eventKeep,
+        if (BuildConfig.PHONE) ToggleRow(tr("Record on impact", "Rekam saat ada benturan"), tr("Uses the phone's motion sensor, also when the car is stopped", "Memakai sensor gerak HP, juga saat mobil berhenti"),
+            prefs.crashRec) { onChange(prefs.copy(crashRec = it)) }
+        val last = EventWindow.OPTIONS_S.lastIndex
+        Stepper(tr("Before the incident", "Sebelum kejadian"), tr("Footage kept from before the trigger", "Rekaman yang disimpan dari sebelum pemicu"),
+            EventWindow.indexOf(prefs.eventPreS), StepperSpec(0, last, 1), { EventWindow.label(EventWindow.OPTIONS_S[it]) }) {
+            onChange(prefs.copy(eventPreS = EventWindow.OPTIONS_S[it])) }
+        Stepper(tr("After the incident", "Sesudah kejadian"), tr("Recording continues this long after the trigger", "Rekaman berlanjut selama ini setelah pemicu"),
+            EventWindow.indexOf(prefs.eventPostS), StepperSpec(0, last, 1), { EventWindow.label(EventWindow.OPTIONS_S[it]) }) {
+            onChange(prefs.copy(eventPostS = EventWindow.OPTIONS_S[it])) }
+        Stepper(tr("Keep latest incidents", "Simpan kejadian terakhir"), EventWindow.eventMb(prefs.eventPreS, prefs.eventPostS).let { mb ->
+            tr("±$mb MB each. Oldest are deleted automatically, also when the total passes 4 GB", "±$mb MB per kejadian. Yang tertua dihapus otomatis, juga bila total lewat 4 GB") }, prefs.eventKeep,
             StepperSpec.EVENT_KEEP) { onChange(prefs.copy(eventKeep = it)) }
         Hint(tr("In /sdcard/CustomAdas/events (oldest deleted automatically). $eventsInfo", "Di /sdcard/CustomAdas/events (yang tertua dihapus otomatis). $eventsInfo"))
     }
@@ -926,7 +937,7 @@ private fun ListRow(title: String, action: String, active: Boolean, onClick: () 
  * daripada slider di head unit. Tombol mati di batas.
  */
 @Composable
-private fun Stepper(title: String, sub: String?, value: Int, spec: StepperSpec, onChange: (Int) -> Unit) {
+private fun Stepper(title: String, sub: String?, value: Int, spec: StepperSpec, label: (Int) -> String = { "$it" }, onChange: (Int) -> Unit) {
     val c = LocalSet.current
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -942,7 +953,7 @@ private fun Stepper(title: String, sub: String?, value: Int, spec: StepperSpec, 
                     .then(if (canDec) Modifier.pressable { onChange(spec.dec(value)) } else Modifier),
                 contentAlignment = Alignment.Center
             ) { Text("−", color = if (canDec) c.text else c.dim, fontSize = HudType.H4, fontWeight = FontWeight.Bold) }
-            Text("$value", color = c.text, fontSize = HudType.Title, fontWeight = FontWeight.Bold, style = HudNumberStyle,
+            Text(label(value), color = c.text, fontSize = HudType.Title, fontWeight = FontWeight.Bold, style = HudNumberStyle,
                 modifier = Modifier.widthIn(min = 96.dp).padding(horizontal = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Box(
                 Modifier.size(width = 60.dp, height = 48.dp)
