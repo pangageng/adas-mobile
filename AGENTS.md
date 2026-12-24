@@ -973,6 +973,7 @@ CI mengunggah APK `phone` debug sebagai artifact `adas-mobile-phone-debug`.
 | Layar HP mati + Android Auto | `AdasService.carActive/uiVisible`, `AdasSession` (lifecycle), `src/phone/AndroidManifest.xml` (`foregroundServiceType camera\|location`) | MainActivity.onStop tidak menghentikan service selama sesi mobil aktif; sesi mobil berakhir & app tak tampil & bukan mode latar → service berhenti |
 | Update dalam app | `update/AppUpdater.kt`, Pengaturan → Sistem, CI (secret `ADAS_KEYSTORE_B64/PASSWORD`, `RELEASES_TOKEN`) | APK `phone` ditandatangani kunci tetap; versionCode 1000 + nomor run; rilis `phone-N` di repo publik `pangageng/adas-mobile-releases` |
 
+- Nama tampilan di HP = "ADAS Mobile" (`BuildConfig.APP_NAME`, `@string/app_name`); versi ditampilkan sebagai nomor build saja. Jangan menulis "Lajur" langsung di teks yang dilihat pengguna.
 - Tanpa Android Auto, tampilan 3D + HUD tetap di layar HP (MainActivity sama seperti head unit).
 - Uji nanti: deteksi lajur pada rekaman jalan Indonesia (garis pudar, marka putus-putus, malam, hujan), suhu HP saat
   kamera + YOLO + render jalan bersamaan, Android Auto di head unit nyata dan Desktop Head Unit (DHU).
