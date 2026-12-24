@@ -176,6 +176,10 @@ class MainActivity : ComponentActivity() {
                     val cool = app.settings.current.coolMode
                     val fps = HeatPolicy.renderFps(level, BuildConfig.PHONE, cool)
                     if (fps != appliedFps) { appliedFps = fps; birdEye.setTargetFps(fps) }
+                    // Layar 120 Hz percuma untuk 3D 15 fps
+                    val hz = if (BuildConfig.PHONE && cool) 60f else 0f
+                    if (window.attributes.preferredRefreshRate != hz)
+                        window.attributes = window.attributes.apply { preferredRefreshRate = hz }
                     // ADAS Mobile: tampilan sudah di layar mobil & HP tidak disentuh → layar HP gelap, 3D HP berhenti
                     setPhoneDark(HeatPolicy.darkScreen(BuildConfig.PHONE, cool, AdasService.carVisible,
                         busy = showSettings || showNav || showCamera, idleMs = SystemClock.elapsedRealtime() - lastTouchMs))
@@ -653,6 +657,7 @@ class MainActivity : ComponentActivity() {
             yoloFps = q(p.yoloFps.fps),
             cameraFps = q(p.camera.fps.fps),
             tempC = q(app.thermal.tempC),
+            heatInfo = app.thermal.info,
             thermalLevel = app.thermal.level,
             demoMode = p.demoMode,
             yoloEnabled = p.yoloEnabled,

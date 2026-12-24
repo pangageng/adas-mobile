@@ -97,6 +97,10 @@ class ThermalMonitor(private val context: Context, private val intervalMs: Long 
     }
 
     private val power by lazy { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    private val battery by lazy { context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager }
+    /** HP: ringkasan untuk layar Diagnostik (headroom, status, arus baterai, mengecas). */
+    @Volatile var info = ""
+        private set
     private val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
     private var headroom = Float.NaN
     private var headroomMs = 0L
@@ -115,6 +119,10 @@ class ThermalMonitor(private val context: Context, private val intervalMs: Long 
             ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
         val batt = if (raw == Int.MIN_VALUE) Float.NaN else raw / 10f
         tempC = batt
+        val charging = runCatching { battery.isCharging }.getOrDefault(false)
+        val ua = runCatching { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrDefault(Int.MIN_VALUE)
+        info = "headroom " + (if (headroom.isNaN()) "-" else String.format(java.util.Locale.US, "%.2f", headroom)) +
+            " · status $status" + (if (ua == Int.MIN_VALUE) "" else " · ${ua / 1000} mA") + (if (charging) tr(" · charging", " · mengecas") else "")
         val target = HeatPolicy.classify(headroom, status, batt)
         // Suhu baterai baru dianggap turun setelah 1 °C di bawah ambang
         val stay = maxOf(target, HeatPolicy.classify(headroom, status, batt + HeatPolicy.BATT_HYSTERESIS_C))
@@ -123,7 +131,7 @@ class ThermalMonitor(private val context: Context, private val intervalMs: Long 
         else if (now - hotSinceMs >= HeatPolicy.COOL_DOWN_MS) { level = stay; hotSinceMs = now }
         if (now - lastLogMs >= 30_000L) {
             lastLogMs = now
-            Log.i(TAG, "HP: headroom=$headroom status=$status baterai=$batt °C level=$level")
+            Log.i(TAG, "HP: headroom=$headroom baterai=$batt °C level=$level $info")
         }
         listener?.onThermal(batt, level)
     }

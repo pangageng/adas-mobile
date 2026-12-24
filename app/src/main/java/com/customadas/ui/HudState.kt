@@ -53,6 +53,8 @@ data class HudState(
     val yoloFps: Float = 0f,
     val cameraFps: Float = 0f,
     val tempC: Float = Float.NaN,
+    /** ADAS Mobile: rincian panas/daya untuk Diagnostik (kosong di head unit). */
+    val heatInfo: String = "",
     val thermalLevel: ThermalMonitor.Level = ThermalMonitor.Level.NORMAL,
     val demoMode: Boolean = false,
     val yoloEnabled: Boolean = true,

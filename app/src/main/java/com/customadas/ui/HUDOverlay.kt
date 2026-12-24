@@ -1123,6 +1123,7 @@ private fun StatusPanel(state: HudState, modifier: Modifier) {
         }
         val tempTxt = tr("TEMP", "SUHU") + if (state.tempC.isNaN()) " -" else String.format(Locale.US, " %.0f°C", state.tempC)
         StatusLine("$tempTxt · ${state.thermalLevel}", tempColor)
+        if (state.heatInfo.isNotEmpty()) StatusLine(state.heatInfo, HudWhite)
         if (state.recCount >= 0) {
             if (state.recError.isNotEmpty()) StatusLine("● REC ${state.recError}", HudRed)
             else StatusLine("● REC ${state.recCount} frame", HudRed)
