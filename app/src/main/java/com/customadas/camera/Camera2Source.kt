@@ -56,6 +56,7 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
     private var srcW = 0
     private var srcH = 0
     private var lastWriteMs = 0L
+    private var chromaRow = ByteArray(0)
     private var fpsRange: Range<Int>? = null
 
     @Synchronized
@@ -210,6 +211,23 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
                 vBuf.position(y * vRow); vBuf.get(out, vBase + y * cw, cw)
             }
         } else {
+            // HP: U/V berselang (pixelStride 2) — salin per baris, jauh lebih murah dari ByteBuffer.get per piksel
+            if (same && cPix == vPix && cRow == vRow) {
+                val n = (cw - 1) * cPix + 1
+                if (chromaRow.size < n) chromaRow = ByteArray(n)
+                val tmp = chromaRow
+                for (y in 0 until ch) {
+                    var o = uBase + y * cw
+                    uBuf.position(y * cRow); uBuf.get(tmp, 0, n)
+                    var i = 0
+                    while (i < n) { out[o++] = tmp[i]; i += cPix }
+                    o = vBase + y * cw
+                    vBuf.position(y * vRow); vBuf.get(tmp, 0, n)
+                    i = 0
+                    while (i < n) { out[o++] = tmp[i]; i += cPix }
+                }
+                return
+            }
             for (y in 0 until ch) {
                 val sy = mapY[y * 2] / 2
                 val ur = sy * cRow; val vr = sy * vRow; val o = y * cw

@@ -147,13 +147,14 @@ class YoloEngine(private val context: Context) {
     }
 
     private fun createInterpreter(model: MappedByteBuffer, token: String): Interpreter? {
+        if (com.customadas.BuildConfig.PHONE) createPhoneGpu(model, token)?.let { return it }
         // 1) GPU delegate — satu-satunya backend layak di TS10s (benchmark v0.7: GPU 64 ms vs XNNPACK ≥ 220 ms,
         //    NNAPI = CPU referensi 325 ms). SUSTAINED_SPEED ~6% lebih cepat dari FAST_SINGLE_ANSWER.
         //    Kernel GPU diserialisasi ke codeCacheDir: init pertama ~18 s, berikutnya jauh lebih cepat
         //    (codeCacheDir dikosongkan sistem saat app di-update -> cache tidak basi).
         try {
             val compat = CompatibilityList()
-            if (compat.isDelegateSupportedOnThisDevice) {
+            if (!com.customadas.BuildConfig.PHONE && compat.isDelegateSupportedOnThisDevice) {
                 val gpuOpts = compat.bestOptionsForThisDevice
                     .setInferencePreference(GpuDelegateFactory.Options.INFERENCE_PREFERENCE_SUSTAINED_SPEED)
                     .setPrecisionLossAllowed(true)
@@ -172,9 +173,9 @@ class YoloEngine(private val context: Context) {
             gpuDelegate?.close()
             gpuDelegate = null
         }
-        // 2) CPU XNNPACK 4 thread
+        // 2) CPU XNNPACK 4 thread (HP: 2 — lebih lambat sedikit, jauh lebih dingin)
         return try {
-            val opts = Interpreter.Options().setNumThreads(4).setUseXNNPACK(true)
+            val opts = Interpreter.Options().setNumThreads(if (com.customadas.BuildConfig.PHONE) 2 else 4).setUseXNNPACK(true)
             backend = Backend.CPU_XNNPACK
             Interpreter(model, opts)
         } catch (t: Throwable) {
@@ -182,6 +183,76 @@ class YoloEngine(private val context: Context) {
             Log.e(TAG, error, t)
             backend = Backend.NONE
             null
+        }
+    }
+
+    /** HP: GPU dicoba tanpa melihat CompatibilityList, dipakai hanya bila keluarannya cocok dengan CPU ([GpuGuard]). */
+    private fun createPhoneGpu(model: MappedByteBuffer, token: String): Interpreter? {
+        val sp = context.getSharedPreferences("yolo_gpu", Context.MODE_PRIVATE)
+        val guard = GpuGuard(com.customadas.BuildConfig.VERSION_CODE, { sp.getInt(it, 0) }, { k, v -> sp.edit().putInt(k, v).commit() })
+        if (!guard.mayTry()) {
+            Log.w(TAG, "GPU dilewati: percobaan sebelumnya mematikan app")
+            return null
+        }
+        guard.begin()
+        var delegate: GpuDelegate? = null
+        var gpu: Interpreter? = null
+        try {
+            val t0 = System.nanoTime()
+            delegate = GpuDelegate(GpuDelegateFactory.Options()
+                .setInferencePreference(GpuDelegateFactory.Options.INFERENCE_PREFERENCE_SUSTAINED_SPEED)
+                .setPrecisionLossAllowed(true)
+                .setSerializationParams(context.codeCacheDir.absolutePath, token))
+            gpu = Interpreter(model, Interpreter.Options().addDelegate(delegate))
+            val got = runTestImage(gpu)
+            lastInitMs = (System.nanoTime() - t0) / 1e6f
+            val cpu = Interpreter(model, Interpreter.Options().setNumThreads(2).setUseXNNPACK(true))
+            val ref = try { runTestImage(cpu) } finally { cpu.close() }
+            val err = GpuGuard.relativeError(ref, got)
+            Log.i(TAG, "GPU HP: init %.0f ms, beda dari CPU %.3f".format(lastInitMs, err))
+            if (GpuGuard.accept(err)) {
+                gpuDelegate = delegate
+                backend = Backend.GPU
+                return gpu
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "GPU HP gagal, memakai CPU: $t")
+        } finally {
+            guard.done()
+        }
+        runCatching { gpu?.close() }
+        runCatching { delegate?.close() }
+        return null
+    }
+
+    /** Satu inferensi pada gambar uji tetap (pola halus); keluaran sebagai float. Hanya saat init. */
+    private fun runTestImage(interp: Interpreter): FloatArray {
+        val inT = interp.getInputTensor(0)
+        val shape = inT.shape()
+        val h = shape[1]; val w = shape[2]
+        val type = inT.dataType()
+        val input = ByteBuffer.allocateDirect(inT.numBytes()).order(ByteOrder.nativeOrder())
+        for (y in 0 until h) for (x in 0 until w) for (c in 0 until 3) {
+            val v = (0.5 + 0.25 * kotlin.math.sin(x * 0.05 + c) + 0.25 * kotlin.math.cos(y * 0.08)).toFloat()
+            when (type) {
+                DataType.FLOAT32 -> input.putFloat(v)
+                DataType.INT8 -> input.put((v * 255f - 128f).toInt().toByte())
+                else -> input.put((v * 255f).toInt().toByte())
+            }
+        }
+        input.rewind()
+        val outT = interp.getOutputTensor(0)
+        val output = ByteBuffer.allocateDirect(outT.numBytes()).order(ByteOrder.nativeOrder())
+        interp.run(input, output)
+        if (outT.dataType() == DataType.FLOAT32) {
+            val fb = output.apply { rewind() }.asFloatBuffer()
+            return FloatArray(fb.remaining()).also { fb.get(it) }
+        }
+        val q = outT.quantizationParams()
+        val signed = outT.dataType() == DataType.INT8
+        return FloatArray(outT.numBytes()) {
+            val b = output.get(it).toInt()
+            ((if (signed) b else b and 0xFF) - q.zeroPoint) * q.scale
         }
     }
 
