@@ -57,8 +57,13 @@ data class AppPrefs(
     val restReminder: Boolean = true,
     /** Rekam kejadian otomatis (FCW kritis, rem mendadak, tombol). */
     val eventRec: Boolean = true,
+    /** HP: rekam juga saat sensor gerak merasakan benturan. */
+    val crashRec: Boolean = true,
     /** Jumlah kejadian yang disimpan; yang tertua dihapus otomatis. */
     val eventKeep: Int = 100,
+    /** Detik yang disimpan sebelum / sesudah pemicu ([EventWindow.OPTIONS_S]). */
+    val eventPreS: Int = 10,
+    val eventPostS: Int = 10,
     /** Rekam dataset "pintar": prioritaskan frame sulit (motor padat, deteksi ragu, FCW waspada). */
     val datasetSmart: Boolean = true,
     /** v1.8: bahasa tampilan + suara ("en" bawaan / "id"), lihat [AppLang]. */
@@ -139,7 +144,10 @@ class AppSettings(context: Context) {
             leadDeparture = prefs.getBoolean(K_LEAD_DEP, d.leadDeparture),
             restReminder = prefs.getBoolean(K_REST, d.restReminder),
             eventRec = prefs.getBoolean(K_EVENT_REC, d.eventRec),
+            crashRec = prefs.getBoolean(K_CRASH_REC, d.crashRec),
             eventKeep = prefs.getInt(K_EVENT_KEEP, d.eventKeep),
+            eventPreS = EventWindow.snap(prefs.getInt(K_EVENT_PRE_S, d.eventPreS)),
+            eventPostS = EventWindow.snap(prefs.getInt(K_EVENT_POST_S, d.eventPostS)),
             datasetSmart = prefs.getBoolean(K_DS_SMART, d.datasetSmart),
             language = prefs.getString(K_LANG, d.language) ?: d.language,
             greenLight = prefs.getBoolean(K_GREEN, d.greenLight),
@@ -192,7 +200,10 @@ class AppSettings(context: Context) {
             .putBoolean(K_LEAD_DEP, p.leadDeparture)
             .putBoolean(K_REST, p.restReminder)
             .putBoolean(K_EVENT_REC, p.eventRec)
+            .putBoolean(K_CRASH_REC, p.crashRec)
             .putInt(K_EVENT_KEEP, p.eventKeep)
+            .putInt(K_EVENT_PRE_S, p.eventPreS)
+            .putInt(K_EVENT_POST_S, p.eventPostS)
             .putBoolean(K_DS_SMART, p.datasetSmart)
             .putString(K_LANG, p.language)
             .putBoolean(K_GREEN, p.greenLight)
@@ -237,7 +248,10 @@ class AppSettings(context: Context) {
         const val K_LEAD_DEP = "lead_departure"
         const val K_REST = "rest_reminder"
         const val K_EVENT_REC = "event_rec"
+        const val K_CRASH_REC = "crash_rec"
         const val K_EVENT_KEEP = "event_keep"
+        const val K_EVENT_PRE_S = "event_pre_s"
+        const val K_EVENT_POST_S = "event_post_s"
         const val K_DS_SMART = "dataset_smart"
         const val K_LANG = "language"
         const val K_GREEN = "green_light"

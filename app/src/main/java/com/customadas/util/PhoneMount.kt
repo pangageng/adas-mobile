@@ -21,7 +21,8 @@ import kotlin.math.tan
  * Hanya dipakai selama pengguna belum menyelesaikan kalibrasi manual ([Calibration.isCalibrated] = false), dan
  * hanya saat mobil diam (percepatan mobil tidak mengganggu arah gravitasi).
  */
-class PhoneMount(context: Context, private val rough: com.customadas.assist.RoughRoad? = null) : SensorEventListener {
+class PhoneMount(context: Context, private val rough: com.customadas.assist.RoughRoad? = null,
+                 private val crash: com.customadas.assist.CrashTrigger? = null) : SensorEventListener {
 
     private val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val acc = FloatArray(3)
@@ -45,6 +46,7 @@ class PhoneMount(context: Context, private val rough: com.customadas.assist.Roug
             return
         }
         rough?.onSample(abs(sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - SensorManager.GRAVITY_EARTH), 0f, nowMs)
+        crash?.onSample(v[0], v[1], v[2], nowMs)
         val k = if (samples < 10) 1f / (samples + 1) else LOWPASS
         for (i in 0..2) acc[i] += k * (e.values[i] - acc[i])
         samples++
