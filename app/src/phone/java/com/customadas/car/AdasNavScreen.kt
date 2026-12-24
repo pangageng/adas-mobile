@@ -97,10 +97,13 @@ class AdasNavScreen(carContext: CarContext) : Screen(carContext), DefaultLifecyc
         val n = activeNav()
         val w = app.pipeline.latestWorld.get()
         val speed = Math.round(app.speed.currentKmh)
+        val dark = cameraDark()
         return if (n != null) {
             "N${n.maneuver}|${n.instruction}|${roundDist(n.distToManeuverM)}|${roundDist(n.remainingM)}|${n.etaEpochMs / 60000}|${surface.viewMode}"
-        } else "A${w.fcwAlertState}|${w.ldwAlertState}|$speed|${leadDistance()}|${surface.viewMode}"
+        } else "A${w.fcwAlertState}|${w.ldwAlertState}|$speed|${leadDistance()}|$dark|${surface.viewMode}"
     }
+
+    private fun cameraDark() = app.settings.current.darkWarning && app.pipeline.cameraDark
 
     private fun leadDistance(): Int {
         val w = app.pipeline.latestWorld.get()
@@ -154,6 +157,7 @@ class AdasNavScreen(carContext: CarContext) : Screen(carContext), DefaultLifecyc
                 w.fcwAlertState == 1 -> tr("Keep your distance", "Jaga jarak")
                 w.ldwAlertState == 1 -> tr("Drifting left", "Keluar lajur kiri")
                 w.ldwAlertState == 2 -> tr("Drifting right", "Keluar lajur kanan")
+                cameraDark() -> tr("Camera too dark", "Kamera terlalu gelap")
                 else -> tr("ADAS active", "ADAS aktif")
             }
             val lead = leadDistance()

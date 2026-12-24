@@ -10,6 +10,8 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
 import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
@@ -58,6 +60,20 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
     private var lastWriteMs = 0L
     private var fpsRange: Range<Int>? = null
 
+    // ADAS Mobile: kamera malam (lihat NightShutter). Permintaan hanya diganti di thread kamera.
+    private var nightRange: Range<Int>? = null
+    private var infinityFocus = false
+    @Volatile private var exposureNs = 0L
+    private val shutter = NightShutter()
+    /** Mode malam sedang dipakai (diagnostik). */
+    @Volatile var nightActive = false
+        private set
+    private val exposureCallback = object : CameraCaptureSession.CaptureCallback() {
+        override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) {
+            exposureNs = r.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L
+        }
+    }
+
     @Synchronized
     override fun start(lastKnownPath: String?): Boolean {
         if (status == FVisionCamera.Status.STREAMING) return true
@@ -88,6 +104,10 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
             return false
         }
         fpsRange = if (com.customadas.BuildConfig.PHONE) try { pickFps(mgr, id) } catch (e: Exception) { null } else null
+        nightRange = if (fpsRange == null) null else try { pickFps(mgr, id, NIGHT_FPS) } catch (e: Exception) { null }
+        if (nightRange == fpsRange) nightRange = null
+        infinityFocus = try { canFocusInfinity(mgr, id) } catch (e: Exception) { false }
+        shutter.reset(); nightActive = false; exposureNs = 0L
         prepareMaps(size.width, size.height)
         val t = HandlerThread("Camera2").apply { start() }
         thread = t
@@ -121,11 +141,7 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
                         override fun onConfigured(s: CameraCaptureSession) {
                             session = s
                             try {
-                                val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                                    addTarget(r.surface)
-                                    fpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
-                                }
-                                s.setRepeatingRequest(req.build(), null, h)
+                                s.setRepeatingRequest(request(cam, r, night = false), exposureCallback, h)
                             } catch (e: Exception) {
                                 fail(tr("Camera request failed: ${e.javaClass.simpleName}", "Permintaan kamera gagal: ${e.javaClass.simpleName}"))
                             }
@@ -153,6 +169,44 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
                 fail(tr("Camera error $error (used by another app?)", "Galat kamera $error (dipakai app lain?)"))
             }
         }, h)
+    }
+
+    private fun request(cam: CameraDevice, r: ImageReader, night: Boolean): CaptureRequest =
+        cam.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+            addTarget(r.surface)
+            (if (night) nightRange else fpsRange)?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+            if (night && infinityFocus) {
+                // autofokus sering mencari-cari di tempat gelap; jalan selalu jauh → kunci di tak hingga
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                set(CaptureRequest.LENS_FOCUS_DISTANCE, 0f)
+            }
+        }.build()
+
+    /** Dipanggil AdasWorker ±1×/s: pilih waktu buka pendek (malam, berjalan) atau normal. */
+    fun updateNight(enabled: Boolean, speedKmh: Float, hot: Boolean, tooDark: Boolean, nowMs: Long) {
+        if (nightRange == null) return
+        val want = shutter.update(enabled, exposureNs, speedKmh, hot, tooDark, nowMs)
+        if (want == nightActive) return
+        nightActive = want
+        handler?.post {
+            val cam = device ?: return@post
+            val s = session ?: return@post
+            val r = reader ?: return@post
+            try {
+                s.setRepeatingRequest(request(cam, r, want), exposureCallback, handler)
+                Log.i(TAG, "Kamera malam ${if (want) "aktif: $nightRange" else "selesai: $fpsRange"}")
+            } catch (e: Exception) {
+                Log.w(TAG, "ganti mode malam gagal: $e")
+            }
+        }
+    }
+
+    private fun canFocusInfinity(mgr: CameraManager, id: String): Boolean {
+        val ch = mgr.getCameraCharacteristics(id)
+        val cal = ch.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION) ?: return false
+        val af = ch.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: return false
+        return cal != CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED &&
+            CaptureRequest.CONTROL_AF_MODE_OFF in af && (ch.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f) > 0f
     }
 
     private fun fail(msg: String) {
@@ -249,9 +303,9 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
     }
 
     /** HP: sensor & ISP cukup jalan secepat frame yang dipakai ([MAX_FPS]), bukan 30 fps → lebih dingin. */
-    private fun pickFps(mgr: CameraManager, id: String): Range<Int>? {
+    private fun pickFps(mgr: CameraManager, id: String, want: Int = MAX_FPS): Range<Int>? {
         val r = mgr.getCameraCharacteristics(id).get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: return null
-        val i = com.customadas.util.HeatPolicy.pickFpsRange(IntArray(r.size) { r[it].lower }, IntArray(r.size) { r[it].upper }, MAX_FPS)
+        val i = com.customadas.util.HeatPolicy.pickFpsRange(IntArray(r.size) { r[it].lower }, IntArray(r.size) { r[it].upper }, want)
         return r.getOrNull(i)?.also { Log.i(TAG, "Rentang fps kamera: $it") }
     }
 
@@ -279,6 +333,7 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
         private const val OUT_W = 1280
         private const val OUT_H = 720
         private const val MAX_FPS = 15
+        private const val NIGHT_FPS = 30
         private const val MIN_INTERVAL_MS = 1000L / MAX_FPS - 5
     }
 }

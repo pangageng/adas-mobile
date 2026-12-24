@@ -10,6 +10,8 @@ data class AssistState(
     val bannerKind: Int = BANNER_NONE,
     /** Sedang menulis kejadian. */
     val recording: Boolean = false,
+    /** ADAS Mobile: kamera terlalu gelap → layar 3D yang kosong tidak berarti jalan kosong. */
+    val cameraDark: Boolean = false,
     /** Perjalanan berjalan: jarak 0,1 km & menit menyetir (−1 = tidak ada perjalanan). */
     val tripKm: Float = -1f,
     val tripMin: Int = 0

@@ -270,6 +270,10 @@ private fun AssistGroup(prefs: AppPrefs, trips: List<Trip>, onChange: (AppPrefs)
     ToggleRow(tr("Long red light: get ready", "Lampu merah lama: siap-siap"), tr("A soft tone when stopped at the same red light for a minute", "Nada pelan bila sudah semenit berhenti di lampu merah yang sama"), prefs.longRedReminder) {
         onChange(prefs.copy(longRedReminder = it))
     }
+    if (com.customadas.BuildConfig.PHONE) ToggleRow(tr("Camera too dark", "Kamera terlalu gelap"),
+        tr("Warns when the camera image is too dark to recognise objects, so an empty 3D road is not mistaken for a clear one", "Memberi tahu saat gambar kamera terlalu gelap untuk mengenali objek, supaya jalan 3D yang kosong tidak dikira aman"), prefs.darkWarning) {
+        onChange(prefs.copy(darkWarning = it))
+    }
     if (com.customadas.BuildConfig.PHONE) ToggleRow(tr("Rough road", "Jalan rusak"), tr("A soft tone when the phone mount feels repeated bumps or potholes", "Nada pelan bila dudukan HP merasakan guncangan / lubang berulang"), prefs.roughRoad) {
         onChange(prefs.copy(roughRoad = it))
     }
@@ -415,6 +419,10 @@ private fun SystemGroup(prefs: AppPrefs, onChange: (AppPrefs) -> Unit) {
             tr("Detection about 7×/s instead of 15, 3D at 15 fps, and the phone screen goes dark after 20 s while Android Auto shows Lajur (tap to wake). Turn off for the fastest detection.",
                 "Deteksi ±7×/detik (bukan 15), 3D 15 fps, dan layar HP gelap setelah 20 detik selama Android Auto menampilkan Lajur (ketuk untuk menyalakan). Matikan untuk deteksi tercepat."),
             prefs.coolMode) { onChange(prefs.copy(coolMode = it)) }
+        ToggleRow(tr("Night camera", "Kamera malam"),
+            tr("On dark roads while moving: shorter exposure for less motion blur. The image can be a little darker and the phone a little warmer; off automatically when the phone is hot.",
+                "Di jalan gelap saat mobil berjalan: waktu buka kamera lebih pendek supaya gambar tidak terlalu blur. Gambar bisa sedikit lebih gelap dan HP sedikit lebih hangat; mati sendiri saat HP panas."),
+            prefs.nightCamera) { onChange(prefs.copy(nightCamera = it)) }
         Divider()
     }
     val srcs = listOf(AppPrefs.CAM_AUTO, AppPrefs.CAM_FVISION, AppPrefs.CAM_ANDROID)

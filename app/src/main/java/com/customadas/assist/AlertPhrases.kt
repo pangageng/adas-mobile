@@ -7,6 +7,7 @@ object AlertPhrases {
     val FCW_CRITICAL get() = tr("Brake!", "Awas, rem!")
     val FCW_CAUTION get() = tr("Keep your distance", "Jaga jarak")
     val ROUGH_ROAD get() = tr("Rough road, slow down", "Jalan rusak, pelan-pelan")
+    val CAMERA_DARK get() = tr("Camera too dark, objects may be missed", "Kamera terlalu gelap, objek bisa terlewat")
     val LEAD_DEPARTED get() = tr("The car ahead is moving", "Mobil depan sudah jalan")
     val REST_LDW get() = tr("Drifting out of lane often, take a break", "Sering keluar lajur, sebaiknya istirahat")
 
