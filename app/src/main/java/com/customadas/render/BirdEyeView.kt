@@ -36,6 +36,9 @@ class BirdEyeView(
 
     fun setTargetFps(fps: Int) = limiter.setFps(fps)
 
+    /** ADAS Mobile: hentikan gambar 3D sementara (layar HP digelapkan) tanpa membuang konteks GL. */
+    fun setPaused(p: Boolean) { if (p) limiter.stop() else limiter.start() }
+
     fun setLowPoly(enabled: Boolean) {
         renderer.lowPoly = enabled
         val cap = if (enabled) MAX_RENDER_W_LOW else MAX_RENDER_W

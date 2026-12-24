@@ -18,6 +18,7 @@ import com.customadas.CustomAdasApplication
 import com.customadas.render.BirdEyeRenderer
 import com.customadas.render.RenderPalette
 import com.customadas.util.AppPrefs
+import com.customadas.util.HeatPolicy
 import com.customadas.util.SunCalc
 import com.customadas.util.ThermalMonitor
 
@@ -91,7 +92,7 @@ class CarSurfaceRenderer(
                         break
                     }
                     val level = app.thermal.level
-                    val period = 1000L / level.renderFps.coerceIn(5, 30)
+                    val period = 1000L / HeatPolicy.renderFps(level, true, app.settings.current.coolMode).coerceIn(5, 30)
                     val rest = period - (SystemClock.elapsedRealtime() - t0)
                     if (rest > 0) Thread.sleep(rest)
                 }
@@ -107,7 +108,7 @@ class CarSurfaceRenderer(
             val sp = app.speed
             val prefs = app.settings.current
             r.viewMode = viewMode
-            r.lowPoly = app.thermal.level.let { it == ThermalMonitor.Level.HOT || it == ThermalMonitor.Level.CRITICAL }
+            r.lowPoly = app.thermal.level == ThermalMonitor.Level.CRITICAL   // sama dengan layar HP (Level.lowPoly)
             r.setEgoPose(sp.lat, sp.lon, sp.bearingDeg, sp.gpsSpeedMs, sp.fixRealtimeNs)
             r.trafficLightColor = app.pipeline.let {
                 if (System.nanoTime() - it.lightNs < 1_000_000_000L && !it.replay.isRunning) it.lightColor else 0

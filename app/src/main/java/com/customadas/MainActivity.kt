@@ -13,7 +13,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -82,6 +84,7 @@ import com.customadas.util.SessionRecorder
 import com.customadas.util.AppPrefs
 import com.customadas.util.CalibrationManager
 import com.customadas.util.SunCalc
+import com.customadas.util.HeatPolicy
 import com.customadas.util.ThermalMonitor
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -163,13 +166,19 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 var n = 0
                 var appliedLevel: ThermalMonitor.Level? = null
+                var appliedFps = -1
                 while (true) {
                     val level = app.thermal.level
                     if (level != appliedLevel) {
                         appliedLevel = level
-                        birdEye.setTargetFps(level.renderFps)
                         birdEye.setLowPoly(level.lowPoly)
                     }
+                    val cool = app.settings.current.coolMode
+                    val fps = HeatPolicy.renderFps(level, BuildConfig.PHONE, cool)
+                    if (fps != appliedFps) { appliedFps = fps; birdEye.setTargetFps(fps) }
+                    // ADAS Mobile: tampilan sudah di layar mobil & HP tidak disentuh → layar HP gelap, 3D HP berhenti
+                    setPhoneDark(HeatPolicy.darkScreen(BuildConfig.PHONE, cool, AdasService.carVisible,
+                        busy = showSettings || showNav || showCamera, idleMs = SystemClock.elapsedRealtime() - lastTouchMs))
                     // v0.9: pose ego untuk jalan peta 3D + panel peta (10 Hz)
                     val sp = app.speed
                     val prefs = app.settings.current
@@ -223,7 +232,7 @@ class MainActivity : ComponentActivity() {
                     }
                     // Baris STATS tiap 5 s -> diparse scripts/benchmark.*
                     if (++n % 50 == 0) logStats(hud)
-                    delay(100)
+                    delay(if (phoneDark.value) 500 else 100)
                 }
             }
 
@@ -420,6 +429,11 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+
+                if (phoneDark.value) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    Text(tr("Showing on the car screen · tap to wake", "Tampil di layar mobil · ketuk untuk menyalakan"),
+                        color = Color(0xFF5A6472), fontSize = 16.sp)
+                }
             }
         }
 
@@ -450,8 +464,35 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val phoneDark = mutableStateOf(false)
+    private var lastTouchMs = 0L
+
+    /** Hitam + kecerahan minimum (OLED hampir tanpa daya); kamera & deteksi tetap jalan. */
+    private fun setPhoneDark(dark: Boolean) {
+        if (dark == phoneDark.value) return
+        phoneDark.value = dark
+        birdEye.setPaused(dark)
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (dark) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+
+    /** Sentuhan pertama saat gelap hanya menyalakan layar, tidak menekan tombol di bawahnya. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        lastTouchMs = SystemClock.elapsedRealtime()
+        if (phoneDark.value) { setPhoneDark(false); swallowTouch = true }
+        if (swallowTouch) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) swallowTouch = false
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+    private var swallowTouch = false
+
     override fun onStart() {
         super.onStart()
+        lastTouchMs = SystemClock.elapsedRealtime()
+        setPhoneDark(false)
         app.calibration.addListener(calibListener)
         AdasService.start(this)
         AdasService.uiVisible = true

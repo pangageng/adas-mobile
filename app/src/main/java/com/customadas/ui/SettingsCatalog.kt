@@ -47,6 +47,7 @@ object SettingsCatalog {
             "calibration", "checkerboard", "distortion", "camera height", "distance", "scale", "lane width", "intrinsics", "extrinsics")),
         Group("System", "Sistem", listOf("yolo", "model", "versi", "lisensi", "version", "license",
             "sumber kamera", "kamera android", "camera2", "f-vision", "dashcam", "camera source", "android camera",
+            "hemat panas", "panas", "suhu hp", "overheat", "heat", "cool",
             "update", "pembaruan", "perbarui", "upgrade"))
     )
 

@@ -72,6 +72,8 @@ data class AppPrefs(
     val longRedReminder: Boolean = true,
     /** ADAS Mobile: "jalan rusak" dari guncangan HP. */
     val roughRoad: Boolean = true,
+    /** ADAS Mobile: hemat panas (YOLO & render lebih jarang, layar HP gelap saat tampil di mobil). */
+    val coolMode: Boolean = true,
     /** Peringatan kamera kecepatan dari OSM `highway=speed_camera`. */
     val speedCameras: Boolean = true,
     /** v1.10: gerbang tol OSM — suara ±500 m sebelumnya + gambar 3D. */
@@ -140,6 +142,7 @@ class AppSettings(context: Context) {
             redLightWarning = prefs.getBoolean(K_RED, d.redLightWarning),
             longRedReminder = prefs.getBoolean(K_LONG_RED, d.longRedReminder),
             roughRoad = prefs.getBoolean(K_ROUGH_ROAD, d.roughRoad),
+            coolMode = prefs.getBoolean(K_COOL, d.coolMode),
             speedCameras = prefs.getBoolean(K_SPEED_CAM, d.speedCameras),
             tollGates = prefs.getBoolean(K_TOLL, d.tollGates),
             engineAlerts = prefs.getBoolean(K_ENGINE, d.engineAlerts),
@@ -190,6 +193,7 @@ class AppSettings(context: Context) {
             .putBoolean(K_RED, p.redLightWarning)
             .putBoolean(K_LONG_RED, p.longRedReminder)
             .putBoolean(K_ROUGH_ROAD, p.roughRoad)
+            .putBoolean(K_COOL, p.coolMode)
             .putBoolean(K_SPEED_CAM, p.speedCameras)
             .putBoolean(K_TOLL, p.tollGates)
             .putBoolean(K_ENGINE, p.engineAlerts)
@@ -232,6 +236,7 @@ class AppSettings(context: Context) {
         const val K_RED = "red_light_warning"
         const val K_LONG_RED = "long_red_reminder"
         const val K_ROUGH_ROAD = "rough_road"
+        const val K_COOL = "cool_mode"
         const val K_SPEED_CAM = "speed_cameras"
         const val K_TOLL = "toll_gates"
         const val K_ENGINE = "engine_alerts"

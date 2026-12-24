@@ -93,6 +93,10 @@ class AdasPipeline(
     @Volatile var yoloEnabled = true
     @Volatile var adasEnabled = true
     @Volatile var thermalLevel = ThermalMonitor.Level.NORMAL
+    /** ADAS Mobile: hemat panas (AppPrefs.coolMode). */
+    @Volatile var coolMode = true
+    private val heatEvery: Int
+        get() = com.customadas.util.HeatPolicy.yoloEvery(thermalLevel, com.customadas.BuildConfig.PHONE, coolMode)
 
     /** Model YOLO pilihan (nama file assets atau "auto"); diganti di thread worker. */
     @Volatile var yoloModel: String = "auto"
@@ -374,7 +378,7 @@ class AdasPipeline(
                 continue
             }
             val fps = sourceFps
-            val every = yoloScheduler.update(thermalLevel.yoloEvery, fps)
+            val every = yoloScheduler.update(heatEvery, fps)
             if (every == 0) {           // termal CRITICAL: YOLO mati
                 latestDets.set(emptyList())
                 sleepQuietly(100)
@@ -383,7 +387,7 @@ class AdasPipeline(
             // Asinkron: latensi sudah membatasi laju sendiri -> jarak minimum hanya dari termal.
             // [every] (latensi + termal) tetap dihitung untuk HUD "1/N".
             val periodNs = (1e9f / (if (fps > 1f) fps else 30f)).toLong()
-            val waitMs = (lastStartNs + thermalLevel.yoloEvery * periodNs - System.nanoTime()) / 1_000_000L
+            val waitMs = (lastStartNs + heatEvery * periodNs - System.nanoTime()) / 1_000_000L
             if (waitMs > 0) {
                 sleepQuietly(minOf(waitMs, 50L))
                 continue
