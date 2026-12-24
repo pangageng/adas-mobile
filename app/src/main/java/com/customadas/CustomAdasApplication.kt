@@ -51,6 +51,7 @@ class CustomAdasApplication : Application() {
         recorder.smart = p.datasetSmart
         pipeline.setYoloModel(p.yoloModel)
         pipeline.cameraSource = p.cameraSource
+        pipeline.coolMode = p.coolMode
         speed.configureObd(p.obdEnabled, p.obdAddress)
         nav.voiceEnabled = p.navVoice
         nav.externalEnabled = p.navExternal
@@ -79,7 +80,7 @@ class CustomAdasApplication : Application() {
         settings = AppSettings(this)
         calibration = CalibrationManager(this)
         speed = SpeedProvider(this)
-        thermal = ThermalMonitor()
+        thermal = ThermalMonitor(this)
         pipeline = AdasPipeline(this, calibration, speed)
         applyPrefs(settings.current)
         Log.i(TAG, "CustomAdas ${BuildConfig.VERSION_NAME} siap (abi=${android.os.Build.SUPPORTED_ABIS.joinToString()})")

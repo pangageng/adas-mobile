@@ -1,7 +1,14 @@
 package com.customadas.util
 
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import java.io.File
 
@@ -15,8 +22,11 @@ import java.io.File
  *   CRITICAL > 75 °C : YOLO mati, ADAS vendor saja, render 10 FPS
  * Hysteresis [HYSTERESIS_C]: naik level langsung, turun hanya bila suhu < ambang − 2 °C
  * (tanpa ini level berkedip tiap 2 s saat suhu parkir ~55 °C).
+ *
+ * HP (flavor phone) memakai [HeatPolicy]: headroom + status termal Android + suhu baterai, bukan /sys.
+ * [tempC] di HP = suhu baterai.
  */
-class ThermalMonitor(private val intervalMs: Long = 2000L) {
+class ThermalMonitor(private val context: Context, private val intervalMs: Long = 2000L) {
 
     enum class Level(val yoloEvery: Int, val renderFps: Int, val lowPoly: Boolean) {
         NORMAL(1, 20, false),
@@ -73,6 +83,7 @@ class ThermalMonitor(private val intervalMs: Long = 2000L) {
     }
 
     private fun sample() {
+        if (com.customadas.BuildConfig.PHONE) { samplePhone(); return }
         var max = Float.NaN
         for (z in zones) {
             val raw = runCatching { z.readText().trim().toFloat() }.getOrNull() ?: continue
@@ -81,18 +92,59 @@ class ThermalMonitor(private val intervalMs: Long = 2000L) {
             if (c in 0f..150f && (max.isNaN() || c > max)) max = c
         }
         tempC = max
-        // ADAS Mobile: SoC HP biasa 60–75 °C saat kamera + YOLO + GPU jalan, dan Android sudah membatasi sendiri →
-        // ambang digeser +[PHONE_OFFSET_C] (WARM 65 · HOT 75 · CRITICAL 85). Head unit tidak berubah.
-        level = classify(if (com.customadas.BuildConfig.PHONE) max - PHONE_OFFSET_C else max, level)
+        level = classify(max, level)
         listener?.onThermal(max, level)
     }
+
+    private val power by lazy { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    private val battery by lazy { context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager }
+    /** HP: ringkasan untuk layar Diagnostik (headroom, status, arus baterai, mengecas). */
+    @Volatile var info = ""
+        private set
+    private val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+    private var headroom = Float.NaN
+    private var headroomMs = 0L
+    private var hotSinceMs = 0L   // terakhir kali sinyal masih setinggi level sekarang
+
+    /** HP: level dari sinyal Android; naik langsung, turun setelah [HeatPolicy.COOL_DOWN_MS]. */
+    private fun samplePhone() {
+        val now = SystemClock.elapsedRealtime()
+        if (Build.VERSION.SDK_INT >= 30 && (headroomMs == 0L || now - headroomMs >= HEADROOM_MS)) {
+            headroomMs = now
+            headroom = runCatching { power.getThermalHeadroom(HEADROOM_FORECAST_S) }.getOrDefault(Float.NaN)
+        }
+        val status = if (Build.VERSION.SDK_INT >= 29) runCatching { power.currentThermalStatus }.getOrDefault(0) else 0
+        // siaran "sticky": tanpa receiver, hanya membaca nilai terakhir
+        val raw = runCatching { context.registerReceiver(null, batteryFilter) }.getOrNull()
+            ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
+        val batt = if (raw == Int.MIN_VALUE) Float.NaN else raw / 10f
+        tempC = batt
+        val charging = runCatching { battery.isCharging }.getOrDefault(false)
+        val ua = runCatching { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrDefault(Int.MIN_VALUE)
+        info = "headroom " + (if (headroom.isNaN()) "-" else String.format(java.util.Locale.US, "%.2f", headroom)) +
+            " · status $status" + (if (ua == Int.MIN_VALUE) "" else " · ${ua / 1000} mA") + (if (charging) tr(" · charging", " · mengecas") else "")
+        val target = HeatPolicy.classify(headroom, status, batt)
+        // Suhu baterai baru dianggap turun setelah 1 °C di bawah ambang
+        val stay = maxOf(target, HeatPolicy.classify(headroom, status, batt + HeatPolicy.BATT_HYSTERESIS_C))
+        if (target > level) { level = target; hotSinceMs = now }
+        else if (stay >= level) hotSinceMs = now
+        else if (now - hotSinceMs >= HeatPolicy.COOL_DOWN_MS) { level = stay; hotSinceMs = now }
+        if (now - lastLogMs >= 30_000L) {
+            lastLogMs = now
+            Log.i(TAG, "HP: headroom=$headroom baterai=$batt °C level=$level $info")
+        }
+        listener?.onThermal(batt, level)
+    }
+    private var lastLogMs = 0L
 
     companion object {
         private const val TAG = "ThermalMonitor"
         const val ALERT_C = 55f
 
         const val HYSTERESIS_C = 2f
-        const val PHONE_OFFSET_C = 10f
+        /** getThermalHeadroom lebih sering dari tiap 10 s bisa mengembalikan NaN. */
+        private const val HEADROOM_MS = 10_000L
+        private const val HEADROOM_FORECAST_S = 10
 
         fun classify(c: Float): Level = when {
             c.isNaN() -> Level.NORMAL

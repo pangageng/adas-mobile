@@ -204,6 +204,8 @@ class AdasService : Service() {
             private set
         /** ADAS Mobile: Android Auto sedang menampilkan app → service jalan terus walau layar HP mati. */
         @Volatile var carActive = false
+        /** ADAS Mobile: Lajur sedang TAMPIL di layar mobil (bukan app lain seperti Google Maps) → layar HP boleh gelap. */
+        @Volatile var carVisible = false
         /** Layar app di HP sedang tampil (MainActivity onStart..onStop). */
         @Volatile var uiVisible = false
 

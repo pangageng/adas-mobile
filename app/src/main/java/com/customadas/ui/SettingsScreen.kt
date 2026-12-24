@@ -410,6 +410,13 @@ private fun RecordGroup(prefs: AppPrefs, session: SessionUi, eventsInfo: String,
 @Composable
 private fun SystemGroup(prefs: AppPrefs, onChange: (AppPrefs) -> Unit) {
     if (com.customadas.update.AppUpdater.enabled) { UpdateSection(); Divider() }
+    if (BuildConfig.PHONE) {
+        ToggleRow(tr("Keep the phone cool", "Hemat panas"),
+            tr("Detection about 7×/s instead of 15, 3D at 15 fps, and the phone screen goes dark after 20 s while Android Auto shows Lajur (tap to wake). Turn off for the fastest detection.",
+                "Deteksi ±7×/detik (bukan 15), 3D 15 fps, dan layar HP gelap setelah 20 detik selama Android Auto menampilkan Lajur (ketuk untuk menyalakan). Matikan untuk deteksi tercepat."),
+            prefs.coolMode) { onChange(prefs.copy(coolMode = it)) }
+        Divider()
+    }
     val srcs = listOf(AppPrefs.CAM_AUTO, AppPrefs.CAM_FVISION, AppPrefs.CAM_ANDROID)
     Segmented(tr("Camera source", "Sumber kamera"), listOf(tr("Auto", "Otomatis"), "F-Vision", tr("Android camera", "Kamera Android")),
         srcs.indexOf(prefs.cameraSource).coerceAtLeast(0),

@@ -9,12 +9,14 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
 import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
+import android.util.Range
 import android.util.Size
 import com.customadas.util.FpsCounter
 import com.customadas.util.tr
@@ -54,6 +56,8 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
     private var srcW = 0
     private var srcH = 0
     private var lastWriteMs = 0L
+    private var chromaRow = ByteArray(0)
+    private var fpsRange: Range<Int>? = null
 
     @Synchronized
     override fun start(lastKnownPath: String?): Boolean {
@@ -84,6 +88,7 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
             message = tr("Camera $id has no YUV output", "Kamera $id tanpa keluaran YUV")
             return false
         }
+        fpsRange = if (com.customadas.BuildConfig.PHONE) try { pickFps(mgr, id) } catch (e: Exception) { null } else null
         prepareMaps(size.width, size.height)
         val t = HandlerThread("Camera2").apply { start() }
         thread = t
@@ -117,7 +122,10 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
                         override fun onConfigured(s: CameraCaptureSession) {
                             session = s
                             try {
-                                val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(r.surface) }
+                                val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                                    addTarget(r.surface)
+                                    fpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                                }
                                 s.setRepeatingRequest(req.build(), null, h)
                             } catch (e: Exception) {
                                 fail(tr("Camera request failed: ${e.javaClass.simpleName}", "Permintaan kamera gagal: ${e.javaClass.simpleName}"))
@@ -203,6 +211,23 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
                 vBuf.position(y * vRow); vBuf.get(out, vBase + y * cw, cw)
             }
         } else {
+            // HP: U/V berselang (pixelStride 2) — salin per baris, jauh lebih murah dari ByteBuffer.get per piksel
+            if (same && cPix == vPix && cRow == vRow) {
+                val n = (cw - 1) * cPix + 1
+                if (chromaRow.size < n) chromaRow = ByteArray(n)
+                val tmp = chromaRow
+                for (y in 0 until ch) {
+                    var o = uBase + y * cw
+                    uBuf.position(y * cRow); uBuf.get(tmp, 0, n)
+                    var i = 0
+                    while (i < n) { out[o++] = tmp[i]; i += cPix }
+                    o = vBase + y * cw
+                    vBuf.position(y * vRow); vBuf.get(tmp, 0, n)
+                    i = 0
+                    while (i < n) { out[o++] = tmp[i]; i += cPix }
+                }
+                return
+            }
             for (y in 0 until ch) {
                 val sy = mapY[y * 2] / 2
                 val ur = sy * cRow; val vr = sy * vRow; val o = y * cw
@@ -239,6 +264,13 @@ class Camera2Source(private val ring: FrameRingBuffer, private val context: Cont
         val wide = sizes.filter { kotlin.math.abs(it.width * 9 - it.height * 16) <= it.height }
         val pool = if (wide.isNotEmpty()) wide else sizes.toList()
         return pool.minByOrNull { kotlin.math.abs(it.width * it.height - OUT_W * OUT_H) }
+    }
+
+    /** HP: sensor & ISP cukup jalan secepat frame yang dipakai ([MAX_FPS]), bukan 30 fps → lebih dingin. */
+    private fun pickFps(mgr: CameraManager, id: String): Range<Int>? {
+        val r = mgr.getCameraCharacteristics(id).get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: return null
+        val i = com.customadas.util.HeatPolicy.pickFpsRange(IntArray(r.size) { r[it].lower }, IntArray(r.size) { r[it].upper }, MAX_FPS)
+        return r.getOrNull(i)?.also { Log.i(TAG, "Rentang fps kamera: $it") }
     }
 
     private fun closeCamera() {

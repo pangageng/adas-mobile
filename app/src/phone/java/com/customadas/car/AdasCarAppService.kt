@@ -30,6 +30,8 @@ class AdasSession : Session() {
         // (wake lock parsial), tampilan 3D digambar di layar mobil.
         lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onCreate(owner: androidx.lifecycle.LifecycleOwner) { AdasService.carActive = true }
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { AdasService.carVisible = true }
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { AdasService.carVisible = false }
             override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
                 AdasService.carActive = false
                 // Mobil diputus & app tidak tampil di HP → hentikan kamera (hemat baterai), kecuali mode latar

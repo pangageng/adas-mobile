@@ -21,7 +21,10 @@ class FrameRateLimiter(fps: Int, private val request: () -> Unit) {
         override fun doFrame(frameTimeNanos: Long) {
             if (!ticking) return
             if (due(frameTimeNanos)) request()
-            Choreographer.getInstance().postFrameCallback(this)
+            // Tidur sampai mendekati frame berikutnya: layar 120 Hz tidak perlu membangunkan CPU 120×/s untuk 15 fps
+            val restMs = (intervalNs - (frameTimeNanos - lastNs)) / 1_000_000L - WAKE_EARLY_MS
+            if (restMs > 0) Choreographer.getInstance().postFrameCallbackDelayed(this, restMs)
+            else Choreographer.getInstance().postFrameCallback(this)
         }
     }
 
@@ -52,6 +55,7 @@ class FrameRateLimiter(fps: Int, private val request: () -> Unit) {
     }
 
     companion object {
+        private const val WAKE_EARLY_MS = 18L   // > 1 vsync 60 Hz, supaya tidak melewatkan frame
         private const val JITTER_NS = 2_000_000L
         fun intervalOf(fps: Int): Long = 1_000_000_000L / fps.coerceIn(5, 60)
     }
