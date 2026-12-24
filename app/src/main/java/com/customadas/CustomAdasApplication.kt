@@ -32,6 +32,8 @@ class CustomAdasApplication : Application() {
         private set
     /** ADAS Mobile: guncangan HP di dudukan → jalan rusak ([com.customadas.util.PhoneMount] mengisi). */
     val roughRoad = com.customadas.assist.RoughRoad()
+    /** ADAS Mobile: benturan dari accelerometer HP → rekam kejadian. */
+    val crash = com.customadas.assist.CrashTrigger()
     lateinit var pipeline: AdasPipeline
         private set
     lateinit var settings: AppSettings

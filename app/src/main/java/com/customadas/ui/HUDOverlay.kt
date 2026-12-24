@@ -130,7 +130,7 @@ data class HudActions(
     val onNavigate: () -> Unit = {},
     /** v1.1: mode kartu → buka layar penuh */
     val onFullscreen: () -> Unit = {},
-    /** v1.2: simpan kejadian sekarang (rekam ±10 s sebelum & sesudah) */
+    /** v1.2: simpan kejadian sekarang (rekam sebelum & sesudah, durasi di Pengaturan) */
     val onSaveEvent: () -> Unit = {},
     /** v1.4 (F5): akhiri navigasi dari dock (ketuk dua kali: tr("End", "Akhiri") → tr("Sure?", "Yakin?")) */
     val onStopNav: () -> Unit = {}
@@ -975,7 +975,7 @@ private fun MenuSheet(state: HudState, pal: HudPalette, actions: HudActions, onC
         Box(Modifier.align(Alignment.CenterHorizontally).size(width = 44.dp, height = 5.dp)
             .background(pal.dim.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetTile(tr("Save event", "Simpan kejadian"), tr("±10 s before & after", "±10 s sebelum & sesudah"), state.assist.recording, pal) { actions.onSaveEvent(); onClose() }
+            SheetTile(tr("Save event", "Simpan kejadian"), tr("Before & after now", "Sebelum & sesudah ini"), state.assist.recording, pal) { actions.onSaveEvent(); onClose() }
             if (!driving || state.demoMode) {
                 SheetTile(if (state.demoMode) tr("DEMO on", "DEMO aktif") else "DEMO", if (state.demoMode) tr("tap to turn off", "ketuk untuk mematikan") else tr("30-second scenario", "skenario 30 detik"),
                     state.demoMode, pal, actions.onToggleDemo)
