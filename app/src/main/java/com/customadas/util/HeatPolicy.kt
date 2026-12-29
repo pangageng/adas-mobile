@@ -46,9 +46,13 @@ object HeatPolicy {
     /**
      * YOLO tiap N frame kamera (~15 fps). Di HP deteksi TIDAK pernah dimatikan: saat CRITICAL tetap ±3×/detik supaya
      * peringatan tabrakan tidak hilang diam-diam. Hemat panas menurunkan laju sejak NORMAL (±7×/detik).
+     *
+     * [hazard] = ada objek di jalur sendiri yang mendekat: beberapa detik itu YOLO dipercepat supaya "REM!" tidak
+     * menunggu jatah hemat panas.
      */
-    fun yoloEvery(level: Level, phone: Boolean, saver: Boolean): Int = when {
+    fun yoloEvery(level: Level, phone: Boolean, saver: Boolean, hazard: Boolean = false): Int = when {
         !phone -> level.yoloEvery
+        hazard -> when (level) { Level.NORMAL, Level.WARM -> 1; Level.HOT -> 2; else -> 3 }
         level == Level.NORMAL -> if (saver) 2 else 1
         level == Level.WARM -> if (saver) 3 else 2
         level == Level.HOT -> 4

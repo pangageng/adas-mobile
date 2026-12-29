@@ -77,7 +77,7 @@ class AdasService : Service() {
         Log.i(TAG, "Service mulai")
     }
 
-    private val phoneMount by lazy { com.customadas.util.PhoneMount(this, app.roughRoad, app.crash) }
+    private val phoneMount by lazy { com.customadas.util.PhoneMount(this, app.roughRoad, app.crash) { app.speed.setYaw(it) } }
 
     /**
      * ADAS Mobile: selama belum dikalibrasi manual, ikuti sudut dudukan HP (sensor gravitasi, saat mobil diam)
@@ -181,7 +181,7 @@ class AdasService : Service() {
             .setContentTitle(tr("${com.customadas.BuildConfig.APP_NAME} active", "${com.customadas.BuildConfig.APP_NAME} aktif"))
             .setContentText(tr("Watching the lane & distance to the vehicle ahead", "Memantau lajur & jarak kendaraan di depan"))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "HENTIKAN", stop).build())
+            .addAction(Notification.Action.Builder(null, tr("STOP", "HENTIKAN"), stop).build())
             .setOngoing(true)
             .build()
     }

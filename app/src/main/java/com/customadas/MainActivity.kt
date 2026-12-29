@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity() {
                     // v0.9: pose ego untuk jalan peta 3D + panel peta (10 Hz)
                     val sp = app.speed
                     val prefs = app.settings.current
-                    birdEye.renderer.setEgoPose(sp.lat, sp.lon, sp.bearingDeg, sp.gpsSpeedMs, sp.fixRealtimeNs)
+                    birdEye.renderer.setEgoPose(sp.lat, sp.lon, sp.bearingDeg, sp.gpsSpeedMs, sp.fixRealtimeNs, sp.yawDegS)
                     if (prefs.mapEnabled && sp.hasLocation) {
                         val np = MapPose(q5(sp.lat), q5(sp.lon), kotlin.math.round(sp.bearingDeg))
                         if (np != mapPose) mapPose = np
@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity() {
                             app.mapRoads.update(sp.lat, sp.lon, allowDownload = !hot)
                         } else birdEye.renderer.mapSource = null
                         // v1.10: gerbang tol 3D memakai data peta yang sama (diunduh hanya bila peta / asisten aktif)
+                        birdEye.renderer.roadSource = app.mapRoads.limits
                         birdEye.renderer.tollSource = if (prefs.tollGates) app.mapRoads.tolls else null
                     }
                     val world = pipeline.latestWorld.get()

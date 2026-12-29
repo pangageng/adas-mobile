@@ -162,12 +162,14 @@ class VoicePlanner {
     fun next(stepIdx: Int, distM: Float, speedKmh: Float): Int {
         if (stepIdx != step) { step = stepIdx; spoken = 0 }
         if (stepIdx < 0 || distM.isNaN()) return 0
-        val nowDist = maxOf(25f, speedKmh / 3.6f * 3f)
+        // Berdasar WAKTU, bukan jarak tetap: kalimatnya sendiri perlu ±2–3 s diucapkan
+        val v = speedKmh / 3.6f
+        val nowDist = maxOf(25f, v * 4f)
         val stage = when {
             distM <= nowDist -> STAGE_NOW
-            distM <= 50f -> STAGE_50
-            distM <= 200f -> STAGE_200
-            distM <= 500f && speedKmh >= 60f -> STAGE_500
+            distM <= maxOf(50f, v * 8f) -> STAGE_50
+            distM <= maxOf(200f, v * 15f) -> STAGE_200
+            distM <= maxOf(500f, v * 30f) && speedKmh >= 60f -> STAGE_500
             else -> 0
         }
         if (stage > spoken) { spoken = stage; return stage }

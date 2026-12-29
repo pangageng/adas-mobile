@@ -6,6 +6,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.util.Log
 import android.os.SystemClock
+import com.customadas.assist.LimitSegments
 import com.customadas.assist.TollPoints
 import com.customadas.fusion.FusedObject
 import com.customadas.fusion.WorldState
@@ -13,6 +14,7 @@ import com.customadas.weather.WeatherFx
 import com.customadas.map.MapRoads
 import com.customadas.map.RoadGeometry
 import com.customadas.map.RoadMesh
+import com.customadas.map.RoadSnap
 import com.customadas.nav.NavigationManager
 import com.customadas.nav.RouteGeometry
 import java.nio.ByteBuffer
@@ -109,6 +111,8 @@ class BirdEyeRenderer(
     private var curShiftY = LENS_SHIFT_Y
     /** Sumber mesh jalan peta (MapRoads.latest); null / mesh null = jalan sintetis. */
     @Volatile var mapSource: AtomicReference<RoadMesh?>? = null
+    /** ADAS Mobile: ruas jalan (MapRoads.limits) untuk menahan mobil di badan jalan ([RoadSnap]); null = tidak. */
+    @Volatile var roadSource: AtomicReference<LimitSegments?>? = null
     /** v1.0: navigasi (garis rute biru + panah belokan berikutnya); null = tanpa navigasi. */
     @Volatile var navSource: NavigationManager? = null
     /** v1.10: gerbang tol OSM (MapRoads.tolls) digambar sebagai bangunan 3D; null = tidak. */
@@ -160,7 +164,9 @@ class BirdEyeRenderer(
     @Volatile private var poseSpeedMs = 0f
     @Volatile private var poseFixNs = 0L
 
-    fun setEgoPose(lat: Double, lon: Double, bearingDeg: Float, speedMs: Float, fixRealtimeNs: Long) {
+    /** @param yawDegS laju putar mobil dari giroskop HP (searah jarum jam +), NaN = tidak ada. */
+    fun setEgoPose(lat: Double, lon: Double, bearingDeg: Float, speedMs: Float, fixRealtimeNs: Long, yawDegS: Float = Float.NaN) {
+        poseYaw = yawDegS
         poseLat = lat; poseLon = lon; poseBearing = bearingDeg; poseSpeedMs = speedMs; poseFixNs = fixRealtimeNs
     }
 
@@ -208,7 +214,15 @@ class BirdEyeRenderer(
     private var dispE = 0.0
     private var dispN = 0.0
     private var dispHeading = 0f
-    private var poseInit = false
+    private val poseFilter = EgoPoseFilter()
+    @Volatile private var poseYaw = Float.NaN
+    // geseran jalan peta supaya mobil tetap di badan jalan (RoadSnap), dihaluskan
+    private val snapOut = FloatArray(2)
+    private var snapE = 0f
+    private var snapN = 0f
+    private var snapShiftE = 0f
+    private var snapShiftN = 0f
+    private var snapInS = 0f
     private val model = FloatArray(16)
     private val mvpMap = FloatArray(16)
 
@@ -250,9 +264,11 @@ class BirdEyeRenderer(
     private var frameNo = 0L
 
     // Resampling lajur
+    private val sampleY = FloatArray(LANE_SAMPLES) { 2f + it * 2.5f }
+    private val lanes = LaneSmoother(sampleY)
+    // tepi jalur ego yang digambar: garis terdeteksi, atau perkiraan (garis sebelah ± lebar lajur) bila memudar
     private val leftX = FloatArray(LANE_SAMPLES)
     private val rightX = FloatArray(LANE_SAMPLES)
-    private val sampleY = FloatArray(LANE_SAMPLES) { 2f + it * 2.5f }
 
     private var odometerM = 0f
     private var lastNs = 0L
@@ -425,11 +441,12 @@ class BirdEyeRenderer(
 
         GLES30.glUniform3f(uFogAxis, 0f, 1f, 0f)
         val poseOk = updatePose(dt)
-        val mapDrawn = poseOk && drawMap(pal)
+        val mapDrawn = poseOk && drawMap(pal, dt)
         if (!poseOk) mapState = 0
         if (poseOk) drawRoute(pal, dt)
         GLES30.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
         GLES30.glUniform3f(uFogAxis, 0f, 1f, 0f)
+        lanes.update(world.leftLanePoints, world.rightLanePoints, dt)
         buildDynamic(world, pal, mapDrawn)
         drawDynamic()
         posePresent = poseOk
@@ -633,8 +650,13 @@ class BirdEyeRenderer(
             endSeg()
         }
 
-        val hasLeft = sampleLane(w.leftLanePoints, leftX)
-        val hasRight = sampleLane(w.rightLanePoints, rightX)
+        val aL = lanes.left.alpha
+        val aR = lanes.right.alpha
+        for (i in 0 until LANE_SAMPLES) {
+            val xl = lanes.left.x[i]; val xr = lanes.right.x[i]
+            leftX[i] = aL * xl + (1f - aL) * (aR * (xr - laneWidthM) + (1f - aR) * -half)
+            rightX[i] = aR * xr + (1f - aR) * (aL * (xl + laneWidthM) + (1f - aL) * half)
+        }
 
         // 2. Panduan lajur putus-putus (lajur tetangga hanya di jalan sintetis; lajur ego jika ADAS kosong)
         val mk = pal.marking
@@ -643,9 +665,16 @@ class BirdEyeRenderer(
             dashes(-half * 3f)
             dashes(half * 3f)
         }
-        if (!hasLeft) dashes(-half)
-        if (!hasRight) dashes(half)
         endSeg()
+        // garis perkiraan memudar berlawanan dengan garis terdeteksi (tidak hilang-timbul)
+        if (aL < 0.97f) {
+            beginSeg(GLES30.GL_TRIANGLES, mk[0], mk[1], mk[2], mk[3] * (1f - aL), true)
+            dashesAlong(leftX); endSeg()
+        }
+        if (aR < 0.97f) {
+            beginSeg(GLES30.GL_TRIANGLES, mk[0], mk[1], mk[2], mk[3] * (1f - aR), true)
+            dashesAlong(rightX); endSeg()
+        }
 
         // 3. Karpet jalur ego — v1.3: memudar ke depan + tepi lembut (alpha per-verteks)
         var cr = pal.carpet[0]
@@ -661,8 +690,8 @@ class BirdEyeRenderer(
         for (i in 0 until LANE_SAMPLES) {
             val y = sampleY[i]
             if (y > CARPET_LEN_M) break
-            val l = if (hasLeft) leftX[i] else -half
-            val r = if (hasRight) rightX[i] else half
+            val l = leftX[i]
+            val r = rightX[i]
             val c = (l + r) / 2f
             val hw = ((r - l) / 2f).coerceIn(0.8f, 2.5f) * 0.8f
             val f = carpetFade(y)
@@ -697,16 +726,16 @@ class BirdEyeRenderer(
 
         // 4. Pita lajur ADAS — v1.3.1: sisi LDW menebal & berkedip merah (arah bahaya terlihat di 3D)
         val pulse = 0.55f + 0.45f * sin(animT * LDW_BLINK_HZ * 2f * Math.PI.toFloat())
-        if (hasLeft) {
+        if (aL > 0f) {
             val warn = w.ldwAlertState == 1 || w.ldwAlertState == 3
-            beginSeg(GLES30.GL_TRIANGLE_STRIP, if (warn) 1f else pal.lane[0], if (warn) 0.2f else pal.lane[1], if (warn) 0.2f else pal.lane[2], if (warn) pulse else 0.95f, true)
-            ribbon(leftX, if (warn) 0.45f else 0.18f)
+            beginSeg(GLES30.GL_TRIANGLE_STRIP, if (warn) 1f else pal.lane[0], if (warn) 0.2f else pal.lane[1], if (warn) 0.2f else pal.lane[2], (if (warn) pulse else 0.95f) * aL, true)
+            ribbon(lanes.left.x, if (warn) 0.45f else 0.18f)
             endSeg()
         }
-        if (hasRight) {
+        if (aR > 0f) {
             val warn = w.ldwAlertState == 2 || w.ldwAlertState == 3
-            beginSeg(GLES30.GL_TRIANGLE_STRIP, if (warn) 1f else pal.lane[0], if (warn) 0.2f else pal.lane[1], if (warn) 0.2f else pal.lane[2], if (warn) pulse else 0.95f, true)
-            ribbon(rightX, if (warn) 0.45f else 0.18f)
+            beginSeg(GLES30.GL_TRIANGLE_STRIP, if (warn) 1f else pal.lane[0], if (warn) 0.2f else pal.lane[1], if (warn) 0.2f else pal.lane[2], (if (warn) pulse else 0.95f) * aR, true)
+            ribbon(lanes.right.x, if (warn) 0.45f else 0.18f)
             endSeg()
         }
 
@@ -722,36 +751,6 @@ class BirdEyeRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo[3])
         GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, dynCount * 16, dynData)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
-    }
-
-    /** Interpolasi x lajur pada sampleY. @return false bila titik < 2 */
-    private fun sampleLane(pts: FloatArray, outX: FloatArray): Boolean {
-        val n = pts.size / 2
-        if (n < 2) return false
-        var any = false
-        for (i in 0 until LANE_SAMPLES) {
-            val y = sampleY[i]
-            outX[i] = Float.NaN
-            for (k in 0 until n - 1) {
-                val y0 = pts[2 * k + 1]
-                val y1 = pts[2 * k + 3]
-                val lo = if (y0 < y1) y0 else y1
-                val hi = if (y0 < y1) y1 else y0
-                if (y in lo..hi && hi - lo > 1e-3f) {
-                    val tt = (y - y0) / (y1 - y0)
-                    outX[i] = pts[2 * k] + tt * (pts[2 * k + 2] - pts[2 * k])
-                    any = true
-                    break
-                }
-            }
-        }
-        if (!any) return false
-        // Isi celah (di luar jangkauan titik ADAS) dengan ekstrapolasi konstan
-        var first = -1
-        for (i in 0 until LANE_SAMPLES) if (!outX[i].isNaN()) { first = i; break }
-        for (i in 0 until first) outX[i] = outX[first]
-        for (i in 1 until LANE_SAMPLES) if (outX[i].isNaN()) outX[i] = outX[i - 1]
-        return true
     }
 
     private fun ribbon(xs: FloatArray, width: Float) {
@@ -780,6 +779,26 @@ class BirdEyeRenderer(
             quad(x - 0.07f, y, x + 0.07f, y + DASH_LEN, 0.02f)
             y += period
         }
+    }
+
+    /** Garis putus-putus sepanjang [xs] (x pada [sampleY]); bergulir seperti [dashes]. */
+    private fun dashesAlong(xs: FloatArray) {
+        val period = DASH_LEN + DASH_GAP
+        var y = -10f - (odometerM % period)
+        while (y < 90f) {
+            val x0 = laneAt(xs, y); val x1 = laneAt(xs, y + DASH_LEN)
+            vertex(x0 - 0.07f, y, 0.02f, 1f); vertex(x0 + 0.07f, y, 0.02f, 1f); vertex(x1 + 0.07f, y + DASH_LEN, 0.02f, 1f)
+            vertex(x0 - 0.07f, y, 0.02f, 1f); vertex(x1 + 0.07f, y + DASH_LEN, 0.02f, 1f); vertex(x1 - 0.07f, y + DASH_LEN, 0.02f, 1f)
+            y += period
+        }
+    }
+
+    /** x garis pada jarak [y] (sampel berjarak tetap; di luar jangkauan diteruskan lurus). */
+    private fun laneAt(xs: FloatArray, y: Float): Float {
+        val step = sampleY[1] - sampleY[0]
+        val f = (y - sampleY[0]) / step
+        val i = f.toInt().coerceIn(0, LANE_SAMPLES - 2)
+        return xs[i] + (f - i) * (xs[i + 1] - xs[i])
     }
 
     /**
@@ -874,32 +893,19 @@ class BirdEyeRenderer(
     // Jalan peta OSM (v0.9)
     // ------------------------------------------------------------------
     /**
-     * Perbarui pose tampilan ego dari GPS (ekstrapolasi sejak fix terakhir maks 1 s, dihaluskan) dalam ENU relatif
-     * origin pose. @return false bila belum ada lokasi.
+     * Perbarui pose tampilan ego ([EgoPoseFilter]: GPS + kecepatan + giroskop) dalam ENU relatif origin pose.
+     * @return false bila belum ada lokasi.
      */
     private fun updatePose(dt: Float): Boolean {
         val lat = poseLat; val lon = poseLon
         if (lat.isNaN() || lon.isNaN()) return false
         if (!poseOriginSet || abs(RoadGeometry.northM(lat, poseOriginLat)) > POSE_REANCHOR_M ||
             abs(RoadGeometry.eastM(lon, poseOriginLon, poseOriginLat)) > POSE_REANCHOR_M) {
-            poseOriginLat = lat; poseOriginLon = lon; poseOriginSet = true; poseInit = false
+            poseOriginLat = lat; poseOriginLon = lon; poseOriginSet = true; poseFilter.reset()
         }
-        val heading = poseBearing
-        val since = ((SystemClock.elapsedRealtimeNanos() - poseFixNs) / 1e9f).coerceIn(0f, 1f)
-        val hr = Math.toRadians(heading.toDouble())
-        val adv = poseSpeedMs * since
-        val tE = RoadGeometry.eastM(lon, poseOriginLon, poseOriginLat) + sin(hr) * adv
-        val tN = RoadGeometry.northM(lat, poseOriginLat) + cos(hr) * adv
-        if (!poseInit || abs(tE - dispE) + abs(tN - dispN) > POSE_SNAP_M) {
-            dispE = tE; dispN = tN; dispHeading = heading; poseInit = true
-        } else {
-            val kp = 1f - exp(-dt * POSE_RATE)
-            dispE += (tE - dispE) * kp
-            dispN += (tN - dispN) * kp
-            var dh = heading - dispHeading
-            if (dh > 180f) dh -= 360f else if (dh < -180f) dh += 360f
-            dispHeading += dh * (1f - exp(-dt * HEADING_RATE))
-        }
+        poseFilter.update(RoadGeometry.eastM(lon, poseOriginLon, poseOriginLat), RoadGeometry.northM(lat, poseOriginLat),
+            poseBearing, poseSpeedMs, poseFixNs, (SystemClock.elapsedRealtimeNanos() - poseFixNs) / 1e9f, poseYaw, dt)
+        dispE = poseFilter.e; dispN = poseFilter.n; dispHeading = poseFilter.headingDeg
         return true
     }
 
@@ -918,15 +924,34 @@ class BirdEyeRenderer(
         GLES30.glUniform3f(uFogAxis, model[1], model[5], model[13])
     }
 
+    /** ±3×/detik cari ruas jalan di bawah mobil; geserannya dihaluskan tiap frame. */
+    private fun updateRoadSnap(dt: Float) {
+        snapInS -= dt
+        if (snapInS <= 0f) {
+            snapInS = SNAP_PERIOD_S
+            val seg = roadSource?.get()
+            if (seg != null && poseSpeedMs >= EgoPoseFilter.STOP_MS) {
+                val x = (dispE - RoadGeometry.eastM(seg.originLon, poseOriginLon, poseOriginLat)).toFloat()
+                val y = (dispN - RoadGeometry.northM(seg.originLat, poseOriginLat)).toFloat()
+                if (RoadSnap.shift(seg, x, y, dispHeading, snapOut)) { snapE = snapOut[0]; snapN = snapOut[1] }
+                else { snapE *= 0.9f; snapN *= 0.9f }
+            }
+        }
+        val k = 1f - exp(-dt * SNAP_RATE)
+        snapShiftE += (snapE - snapShiftE) * k
+        snapShiftN += (snapN - snapShiftN) * k
+    }
+
     /** Unggah mesh baru bila ada, gambar tepi + permukaan jalan. @return true bila jalan peta tergambar. */
-    private fun drawMap(pal: RenderPalette): Boolean {
+    private fun drawMap(pal: RenderPalette, dt: Float): Boolean {
         val src = mapSource
         val mesh = src?.get()
         if (mesh == null) { mapState = if (src == null) 1 else 4; return false }
         if (mesh.version != mapVersion) uploadMap(mesh)
         if (mapVerts <= 0) { mapState = 2; return false }
         mapState = 3
-        egoModel(mapOriginLat, mapOriginLon)
+        updateRoadSnap(dt)
+        egoModel(mapOriginLat, mapOriginLon, snapShiftE, snapShiftN)
 
         GLES30.glUniformMatrix4fv(uMvp, 1, false, mvpMap, 0)
         GLES30.glBindVertexArray(vao[2])
@@ -1299,7 +1324,7 @@ class BirdEyeRenderer(
         private const val FLASH_ALPHA = 0.55f
         private const val HAZE_FOG = 0.35f
         private const val HAZE_RAIN = 0.10f
-        private const val MAX_SEGMENTS = 16
+        private const val MAX_SEGMENTS = 20
         private const val MAX_SMOOTH = 64
         private const val LANE_SAMPLES = 24
         private const val CARPET_LEN_M = 36f      // v1.3: karpet memudar habis di sini (dulu 45 m, tegas)
@@ -1355,9 +1380,8 @@ class BirdEyeRenderer(
         private const val POSE_REANCHOR_M = 20_000.0
         private const val SHIFT_RATE = 2f
         private const val CAM_RATE = 8f          // 1-exp(-8·0,5 s) ≈ 98% dalam 0,5 s
-        private const val POSE_RATE = 10f
-        private const val HEADING_RATE = 6f
-        private const val POSE_SNAP_M = 25.0
+        private const val SNAP_PERIOD_S = 0.3f
+        private const val SNAP_RATE = 1f
 
         // Dimensi per kelas (lebar, panjang, tinggi) meter — indeks = classId
         private val DIM_W = floatArrayOf(0.6f, 1.85f, 2.5f, 2.55f, 0.8f, 0.6f, 0.4f, 0.75f)

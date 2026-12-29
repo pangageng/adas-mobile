@@ -22,11 +22,13 @@ import kotlin.math.tan
  * hanya saat mobil diam (percepatan mobil tidak mengganggu arah gravitasi).
  */
 class PhoneMount(context: Context, private val rough: com.customadas.assist.RoughRoad? = null,
-                 private val crash: com.customadas.assist.CrashTrigger? = null) : SensorEventListener {
+                 private val crash: com.customadas.assist.CrashTrigger? = null,
+                 private val onYaw: ((Float) -> Unit)? = null) : SensorEventListener {
 
     private val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val acc = FloatArray(3)
     @Volatile private var samples = 0
+    private var yaw = 0f
     @Volatile private var lastNs = 0L
 
     fun start() {
@@ -42,6 +44,10 @@ class PhoneMount(context: Context, private val rough: com.customadas.assist.Roug
         val v = e.values
         val nowMs = e.timestamp / 1_000_000L
         if (e.sensor.type == Sensor.TYPE_GYROSCOPE) {
+            if (samples >= 30) {
+                val y = yawDegS(v[0], v[1], v[2], acc[0], acc[1], acc[2])
+                if (!y.isNaN()) { yaw += YAW_LOWPASS * (y - yaw); onYaw?.invoke(yaw) }
+            }
             rough?.onSample(0f, sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), nowMs)
             return
         }
@@ -60,6 +66,17 @@ class PhoneMount(context: Context, private val rough: com.customadas.assist.Roug
 
     companion object {
         private const val LOWPASS = 0.01f
+        private const val YAW_LOWPASS = 0.15f     // ±0,13 s pada 50 Hz
+
+        /**
+         * Laju putar mobil (derajat/s, searah jarum jam dilihat dari atas = belok kanan +) dari giroskop (gx, gy, gz) rad/s:
+         * komponen pada sumbu tegak, apa pun kemiringan HP. (ax, ay, az) = vektor "atas" accelerometer.
+         */
+        fun yawDegS(gx: Float, gy: Float, gz: Float, ax: Float, ay: Float, az: Float): Float {
+            val n = sqrt(ax * ax + ay * ay + az * az)
+            if (n < 8.5f || n > 11.0f) return Float.NaN
+            return -Math.toDegrees(((gx * ax + gy * ay + gz * az) / n).toDouble()).toFloat()
+        }
 
         /**
          * @return sudut menunduk (rad) dari vektor "atas" accelerometer di koordinat perangkat, NaN bila HP tidak

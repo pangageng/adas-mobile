@@ -104,6 +104,23 @@ class LaneDetectorTest {
         assertEquals(0, ldw.update(-0.8f, 2.7f, 80f, 50f, 1.6f, 0f, 0, 1000L))
     }
 
+    /** Hanyut 0,4 m/s ke garis kiri: peringatan sebelum ambang posisi (roda 10 cm lewat) tercapai, bukan sesudahnya. */
+    @Test
+    fun departureWarnsWhileDrifting_butNotWhenHuggingTheLine() {
+        val ldw = LaneDeparture()
+        var warnedAt = Float.NaN
+        for (i in 0 until 60) {
+            val x = -1.75f + 0.4f * i * 0.083f
+            if (ldw.update(x, x + 3.5f, 80f, 50f, 1.6f, 0f, 0, i * 83L) == 1) { warnedAt = -x - 0.8f; break }
+        }
+        assertTrue("jarak roda saat peringatan $warnedAt", warnedAt in -0.08f..0.15f)
+        ldw.reset()
+        for (i in 0 until 200) {
+            val x = -0.95f + 0.04f * kotlin.math.sin(i * 0.3f)      // 15 cm dari garis, bergoyang kecil
+            assertEquals(0, ldw.update(x, x + 3.5f, 80f, 50f, 1.6f, 0f, 0, i * 83L))
+        }
+    }
+
     @Test
     fun departureSilentBelowMinSpeed() {
         val ldw = LaneDeparture()

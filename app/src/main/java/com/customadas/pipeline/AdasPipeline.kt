@@ -96,7 +96,7 @@ class AdasPipeline(
     /** ADAS Mobile: hemat panas (AppPrefs.coolMode). */
     @Volatile var coolMode = true
     private val heatEvery: Int
-        get() = com.customadas.util.HeatPolicy.yoloEvery(thermalLevel, com.customadas.BuildConfig.PHONE, coolMode)
+        get() = com.customadas.util.HeatPolicy.yoloEvery(thermalLevel, com.customadas.BuildConfig.PHONE, coolMode, fusion.hazard)
 
     /** Model YOLO pilihan (nama file assets atau "auto"); diganti di thread worker. */
     @Volatile var yoloModel: String = "auto"
@@ -115,6 +115,8 @@ class AdasPipeline(
     /** Deteksi YOLO terbaru (diterbitkan YoloWorker, dibaca AdasWorker). */
     private val latestDets = AtomicReference<List<Detection>>(emptyList())
     @Volatile private var latestDetsNs = 0L
+    /** Waktu gambar sumber [latestDets] diambil (≠ waktu hasil jadi); fusi memakainya sebagai waktu pengukuran. */
+    @Volatile private var latestDetsFrameNs = 0L
     /** fps sumber frame (kamera / replay 10) — ditulis worker, dibaca YoloWorker. */
     @Volatile private var sourceFps = 30f
     /**
@@ -351,10 +353,11 @@ class AdasPipeline(
             }
 
             val adasFresh = if (System.nanoTime() - lastAdasNs < ADAS_STALE_NS) lastAdasResult else null
+            val detFrameNs = latestDetsFrameNs      // dibaca SEBELUM daftarnya (YoloWorker menulis daftar dulu)
             val dets = if (yoloEnabled && System.nanoTime() - latestDetsNs < YOLO_STALE_NS) latestDets.get()
             else emptyList()
             fusion.fcwSensitivity = adasConfig.fcwSensitivity
-            latestWorld.set(fusion.fuse(adasFresh, dets, egoKmh))
+            latestWorld.set(fusion.fuse(adasFresh, dets, egoKmh, detNs = detFrameNs))
             pipelineFps.tick()
         }
 
@@ -430,6 +433,7 @@ class AdasPipeline(
                 lightNs = System.nanoTime()
                 latestDets.set(dets)
                 latestDetsNs = System.nanoTime()
+                latestDetsFrameNs = lastStartNs
                 yoloFps.tick()
             } catch (t: Throwable) {
                 Log.e(TAG, "Error YOLO", t)

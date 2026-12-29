@@ -46,8 +46,8 @@ class LeadDeparture {
         const val RESET_KMH = 5f
         const val ARM_MS = 3000L
         const val ARM_DIST_M = 15f
-        const val GAP_M = 3f
+        const val GAP_M = 2.5f
         const val LOST_DIST_M = 8f
-        const val CONFIRM_MS = 1500L
+        const val CONFIRM_MS = 800L
     }
 }

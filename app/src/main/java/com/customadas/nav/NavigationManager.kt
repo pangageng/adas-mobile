@@ -225,8 +225,11 @@ class NavigationManager(context: Context, private val speed: SpeedProvider) {
             routeShiftE = if (snap) p.offE.toFloat() else 0f
             routeShiftN = if (snap) p.offN.toFloat() else 0f
             drawToSeg = RouteGeometry.endSeg(r, p.segIndex, p.alongM, DRAW_AHEAD_M)
+            // mobil sudah maju sejak fix GPS (1 Hz, terlambat) → petunjuk belok jangan ikut terlambat
+            val fixAgeS = ((SystemClock.elapsedRealtimeNanos() - speed.fixRealtimeNs) / 1e9f).coerceIn(0f, 2f)
+            val distToStepM = (p.distToStepM - kmh / 3.6 * fixAgeS).coerceAtLeast(0.0)
             val step = if (p.nextStep >= 0) r.steps[p.nextStep] else null
-            nextArrow = if (step != null && p.distToStepM < ARROW_SHOW_M && p.nextStep < RouteGeometry.MAX_ARROWS) p.nextStep else -1
+            nextArrow = if (step != null && distToStepM < ARROW_SHOW_M && p.nextStep < RouteGeometry.MAX_ARROWS) p.nextStep else -1
 
             if (p.offRoute && !fetching) {
                 if (allowNetwork && now - lastRouteReqMs > REROUTE_MIN_MS) {
@@ -243,7 +246,7 @@ class NavigationManager(context: Context, private val speed: SpeedProvider) {
             val etaMs = System.currentTimeMillis() + (t.remainingS() * 1000).toLong()
             internal = InternalNav(
                 maneuver = if (p.arrived) Maneuver.ARRIVE else step?.maneuver ?: Maneuver.STRAIGHT,
-                distToManeuverM = if (p.arrived) 0f else p.distToStepM.toFloat(),
+                distToManeuverM = if (p.arrived) 0f else distToStepM.toFloat(),
                 instruction = if (p.arrived) tr("Arrived at destination", "Tiba di tujuan") else step?.instruction ?: tr("Follow the route", "Ikuti rute"),
                 roadName = step?.name.orEmpty(),
                 etaEpochMs = etaMs,
@@ -253,12 +256,12 @@ class NavigationManager(context: Context, private val speed: SpeedProvider) {
                 destination = d.name,
                 status = transientStatus.ifEmpty { if (p.offRoute) tr("Off route", "Keluar rute") else "" },
                 then = if (p.arrived) null else NavMerge.thenStep(r, p.nextStep),
-                upcoming = if (p.arrived) emptyList() else NavMerge.upcoming(r, p.nextStep, p.distToStepM.toFloat())
+                upcoming = if (p.arrived) emptyList() else NavMerge.upcoming(r, p.nextStep, distToStepM.toFloat())
             )
             // suara OSM hanya bila tidak ada pemandu eksternal (Google Maps/Waze bicara sendiri)
             if (ext == null && voiceEnabled && !p.arrived && step != null) {
-                val stage = planner.next(p.nextStep, p.distToStepM.toFloat(), kmh)
-                if (stage != 0) voice?.speak(VoicePlanner.phrase(stage, p.distToStepM.toFloat(), step.instruction))
+                val stage = planner.next(p.nextStep, distToStepM.toFloat(), kmh)
+                if (stage != 0) voice?.speak(VoicePlanner.phrase(stage, distToStepM.toFloat(), step.instruction))
             }
             dimRoute = divergence.update(step?.name, ext?.roadName, now)
         } else if (d != null) {

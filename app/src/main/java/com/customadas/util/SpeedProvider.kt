@@ -43,6 +43,13 @@ class SpeedProvider(context: Context) : LocationListener {
     @Volatile var gpsSpeedMs: Float = 0f
         private set
 
+    /** ADAS Mobile: laju putar mobil (derajat/s, searah jarum jam +) dari giroskop HP; NaN = tidak ada / basi. */
+    val yawDegS: Float
+        get() = if (android.os.SystemClock.elapsedRealtime() - yawMs > 500L) Float.NaN else yawRaw
+    @Volatile private var yawRaw = Float.NaN
+    @Volatile private var yawMs = 0L
+    fun setYaw(degS: Float) { yawRaw = degS; yawMs = android.os.SystemClock.elapsedRealtime() }
+
     /** Override manual (mode demo / uji di garasi). NaN = pakai GPS. */
     @Volatile var overrideKmh: Float = Float.NaN
 
@@ -103,9 +110,14 @@ class SpeedProvider(context: Context) : LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        lat = location.latitude
-        lon = location.longitude
-        fixRealtimeNs = android.os.SystemClock.elapsedRealtimeNanos()
+        // Fix yang sangat kabur (parkiran, antara gedung) akan melempar jalan peta puluhan meter; tahan posisi lama
+        if (!hasLocation || !location.hasAccuracy() || location.accuracy <= MAX_ACCURACY_M) {
+            lat = location.latitude
+            lon = location.longitude
+            // waktu fix sebenarnya, bukan waktu tiba (bisa 0,1–0,5 s kemudian)
+            val nowNs = android.os.SystemClock.elapsedRealtimeNanos()
+            fixRealtimeNs = location.elapsedRealtimeNanos.let { if (it in (nowNs - 2_000_000_000L)..nowNs) it else nowNs }
+        }
         gpsSpeedMs = if (location.hasSpeed()) location.speed else 0f
         if (location.hasBearing() && location.hasSpeed() && location.speed * 3.6f >= BEARING_MIN_KMH) {
             bearingDeg = location.bearing
@@ -128,6 +140,7 @@ class SpeedProvider(context: Context) : LocationListener {
     companion object {
         private const val TAG = "SpeedProvider"
         private const val STALE_MS = 3000L
+        private const val MAX_ACCURACY_M = 40f
         private const val BEARING_MIN_KMH = 5f
     }
 }
