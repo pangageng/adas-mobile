@@ -9,9 +9,11 @@ import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
+import android.location.Location
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import androidx.car.app.SurfaceContainer
 import androidx.car.app.navigation.model.MessageInfo
@@ -27,6 +29,9 @@ import com.customadas.CustomAdasApplication
 import com.customadas.fusion.BBox
 import com.customadas.fusion.FusedObject
 import com.customadas.fusion.WorldState
+import com.customadas.map.LimitBuilder
+import com.customadas.map.RoadGeometry
+import com.customadas.map.RoadWay
 import com.customadas.nav.Maneuver
 import com.customadas.nav.NavSource
 import com.customadas.nav.NavState
@@ -114,6 +119,44 @@ class CarDisplayTest {
         assertTrue("sorot merah REM! tidak tampak (aman=${red[0]}, rem=${red[2]})", red[2] > red[0] + 500)
     }
 
+    /** Melaju 50 km/h di jalan peta dengan GPS 1 Hz yang meleset ±4 m dan garis lajur bergetar: jalan tetap di bawah mobil. */
+    @Test fun a3_drivingOnMap_roadStaysUnderCar() {
+        stopPipeline()
+        val lat0 = -6.2; val lon0 = 106.8; val mPerDeg = 111_320.0
+        val coslat = Math.cos(Math.toRadians(lat0))
+        fun way(type: String, e0: Double, n0: Double, e1: Double, n1: Double) = RoadWay(type, doubleArrayOf(
+            lat0 + n0 / mPerDeg, lon0 + e0 / mPerDeg / coslat, lat0 + n1 / mPerDeg, lon0 + e1 / mPerDeg / coslat))
+        val ways = listOf(way("secondary", 0.0, -300.0, 0.0, 580.0), way("residential", -200.0, 120.0, 200.0, 120.0),
+            way("residential", -200.0, 200.0, 200.0, 200.0))
+        app.mapRoads.latest.set(RoadGeometry.build(ways, lat0, lon0, 600.0, 20_000, 9_001))
+        app.mapRoads.limits.set(LimitBuilder.build(ways, lat0, lon0, 600.0))
+        val rnd = java.util.Random(4)
+        CarCapture(W, H, VISIBLE_LEFT).use { cap ->
+            val t0 = System.currentTimeMillis()
+            for (i in 0 until 40) {                              // 10 s, 4 langkah/detik
+                val t = (System.currentTimeMillis() - t0) / 1000.0
+                if (i % 4 == 0) app.speed.onLocationChanged(Location("gps").apply {
+                    latitude = lat0 + (13.9 * t + 2 * rnd.nextGaussian()) / mPerDeg
+                    longitude = lon0 + (4 * rnd.nextGaussian()) / mPerDeg / coslat
+                    speed = 13.9f; bearing = (2 * rnd.nextGaussian()).toFloat().let { if (it < 0) it + 360f else it }
+                    accuracy = 5f; time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+                })
+                app.speed.setYaw(0f)
+                val w = world(0, 0, 25f, 0f)
+                for (k in 0 until 20 step 2) { w.leftLanePoints[k] += (0.15 * rnd.nextGaussian()).toFloat(); w.rightLanePoints[k] += (0.15 * rnd.nextGaussian()).toFloat() }
+                app.pipeline.latestWorld.set(w)
+                Thread.sleep(250)
+                if (i in 24..36 && i % 4 == 0) {
+                    val bmp = cap.grab()
+                    save(bmp, "08_jalan_peta_$i.png")
+                    note("08_jalan_peta_$i: warna berbeda=${distinctColors(bmp)}")
+                    assertTrue("layar mobil kosong", distinctColors(bmp) > 40)
+                }
+            }
+        }
+        app.mapRoads.latest.set(null); app.mapRoads.limits.set(null)
+    }
+
     // ---------- 2. Kartu Android Auto (template) ----------
 
     @Test fun b1_template_textFollowsAlerts() {
@@ -153,6 +196,12 @@ class CarDisplayTest {
             assertTrue("jarak belokan kosong", info.currentDistance != null)
             assertTrue("perkiraan tiba kosong", t.destinationTravelEstimate != null)
         }
+        // REM! menggantikan kartu belokan, lalu kartu belokan kembali
+        app.pipeline.latestWorld.set(world(2, 0, 7f, -25f))
+        assertEquals("REM!", templateTitle().first)
+        app.pipeline.latestWorld.set(world(1, 0, 12f, -5f))
+        assertEquals("", templateTitle().first)
+        app.pipeline.latestWorld.set(world(0, 0, 30f, 0f))
         note("template navigasi: langkah=\"$step\"")
         assertEquals("Belok kanan ke Jl. Sudirman", step)
         CarCapture(W, H, VISIBLE_LEFT).use { cap ->

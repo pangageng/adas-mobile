@@ -26,6 +26,9 @@ import kotlin.math.min
  *    Kalman kecepatan-konstan per track (sumbu maju & lateral terpisah, [KalmanCvBank]).
  *    Noise ukur tumbuh dengan jarak & bergantung sumber (FCW/fused lebih akurat dari YOLO).
  *    Kecepatan relatif (km/h, negatif = mendekat) baru dilaporkan setelah [MIN_HITS_VEL] update.
+ *    Satu hasil deteksi = SATU pengukuran, dicatat pada waktu gambarnya diambil ([fuse] detNs). Worker memanggil
+ *    fuse tiap frame kamera (~15 Hz) padahal YOLO hanya 3–7 Hz; di antaranya track hanya diprediksi. (Sampai build 35
+ *    deteksi yang sama dihitung ulang tiap frame seolah objek diam → kecepatan mendekat terlalu kecil → "REM!" terlambat.)
  * 4. FCW = max(state vendor, state dari TTC objek di lajur ego).
  *
  * Dipanggil dari SATU thread (worker pipeline). Tabel track pre-allocated.
@@ -40,7 +43,9 @@ class PerceptionFusion {
     @Volatile var roadShake = false
     /** AdasConfig.fcwSensitivity: 0 rendah (bawaan) · 1 sedang · 2 tinggi → ambang TTC. */
     @Volatile var fcwSensitivity = 0
-
+    /** Ada objek di jalur sendiri yang mendekat (TTC < [HAZARD_TTC_S]) → pipeline menjalankan YOLO secepat mungkin. */
+    @Volatile var hazard = false
+        private set
 
     private val projector = GroundProjector()
     private val estimator = DistanceEstimator(GroundProjector())
@@ -57,6 +62,13 @@ class PerceptionFusion {
     private val trActive = BooleanArray(MAX_TRACKS)
     private val trUsed = BooleanArray(MAX_TRACKS)
     private var nextId = 1
+    // pengamatan terakhir per track: track tetap tampil (diprediksi) di antara dua hasil YOLO
+    private val trMiss = IntArray(MAX_TRACKS)
+    private val trConf = FloatArray(MAX_TRACKS)
+    private val trSource = IntArray(MAX_TRACKS)
+    private val trBox = FloatArray(MAX_TRACKS * 4)
+    private var lastDetNs = Long.MIN_VALUE
+    private var lastAdasNs = Long.MIN_VALUE
 
     // --- buffer observasi per siklus ---
     private val obClass = IntArray(MAX_OBS)
@@ -83,19 +95,29 @@ class PerceptionFusion {
         estimator.configure(calibration)
     }
 
+    /**
+     * @param detNs waktu gambar sumber [detections] diambil (System.nanoTime). Nilai yang sama dengan panggilan
+     * sebelumnya = deteksi yang sama → tidak dihitung sebagai pengukuran baru.
+     */
     fun fuse(
         adas: AdasResult?,
         detections: List<Detection>,
         egoSpeedKmh: Float,
-        nowNs: Long = System.nanoTime()
+        nowNs: Long = System.nanoTime(),
+        detNs: Long = nowNs
     ): WorldState {
         val ldw = adas?.ldw
         val left = lanePointsToGround(ldw?.left)
         val right = lanePointsToGround(ldw?.right)
         feedHorizon(ldw?.left, ldw?.right, egoSpeedKmh)
 
-        val nObs = buildObservations(adas, detections)
-        val objects = track(nObs, nowNs)
+        val detNew = detNs != lastDetNs
+        val adasNew = adas != null && adas.timestampNs != lastAdasNs
+        lastDetNs = detNs
+        if (adas != null) lastAdasNs = adas.timestampNs
+        updateEgoDecel(egoSpeedKmh / 3.6f, nowNs)
+        val nObs = if (detNew || adasNew) buildObservations(adas, detections) else 0
+        val objects = track(nObs, nowNs, minOf(detNs, nowNs), detNew, adasNew)
 
         val fcwVendor = adas?.fcw?.state ?: 0
         val fcwTtc = fcwGate.update(ttcAlert(objects, egoSpeedKmh), nowNs / 1_000_000L, roadShake)
@@ -232,19 +254,23 @@ class PerceptionFusion {
     // ------------------------------------------------------------------
     // Tracking
     // ------------------------------------------------------------------
-    private fun track(nObs: Int, nowNs: Long): List<FusedObject> {
+    private fun track(nObs: Int, nowNs: Long, detNs: Long, detNew: Boolean, adasNew: Boolean): List<FusedObject> {
         for (t in 0 until MAX_TRACKS) {
             trUsed[t] = false
             if (trActive[t] && nowNs - trSeenNs[t] > TRACK_TIMEOUT_NS) trActive[t] = false
         }
-        val out = ArrayList<FusedObject>(nObs)
         for (i in 0 until nObs) {
+            val src = obSource[i]
+            // pengamatan lama (sumbernya tidak punya hasil baru) bukan pengukuran baru
+            val fresh = when (src) { SOURCE_YOLO -> detNew; SOURCE_FCW -> adasNew; else -> true }
+            if (!fresh) continue
+            val obsNs = if (src == SOURCE_YOLO) detNs else nowNs
             // cari track sefamili terdekat terhadap posisi PREDIKSI (bukan posisi terakhir)
             var best = -1
             var bestD = Float.MAX_VALUE
             for (t in 0 until MAX_TRACKS) {
                 if (!trActive[t] || trUsed[t] || family(trClass[t]) != family(obClass[i])) continue
-                val dt = (nowNs - trSeenNs[t]) / 1e9f
+                val dt = (obsNs - trSeenNs[t]) / 1e9f
                 val px = kx.pos[t] + kx.vel[t] * dt
                 val py = ky.pos[t] + ky.vel[t] * dt
                 val d = abs(px - obX[i]) + abs(py - obY[i]) * 0.5f
@@ -253,34 +279,51 @@ class PerceptionFusion {
                     bestD = d; best = t
                 }
             }
-            val t = if (best >= 0) best else allocTrack(obClass[i], obX[i], obY[i], obSource[i], nowNs)
+            val t = if (best >= 0) best else allocTrack(obClass[i], obX[i], obY[i], src, obsNs)
             if (t < 0) continue
             trUsed[t] = true
             if (best >= 0) {
-                val dt = ((nowNs - trSeenNs[t]) / 1e9f).coerceIn(0f, 1f)
+                val dt = ((obsNs - trSeenNs[t]) / 1e9f).coerceIn(0f, 1f)
                 kx.predict(t, dt)
-                ky.predict(t, dt)
+                // mobil sendiri mengerem → semua objek "menjauh" lebih cepat; hanya bila track sudah punya kecepatan
+                ky.predict(t, dt, if (egoDecel >= BRAKING_MS2 && trHits[t] >= MIN_HITS_VEL) min(egoDecel, MAX_EGO_DECEL) else 0f)
                 kx.update(t, obX[i], lateralSigma(obY[i]))
-                ky.update(t, obY[i], rangeSigma(obSource[i], obY[i]))
+                ky.update(t, obY[i], rangeSigma(src, obY[i]))
                 trHits[t]++
-                trSeenNs[t] = nowNs
+                if (obsNs > trSeenNs[t]) trSeenNs[t] = obsNs
                 trClass[t] = obClass[i]
             }
-            val o = i * 4
+            trMiss[t] = 0
+            trConf[t] = obConf[i]
+            trSource[t] = src
+            System.arraycopy(obBox, i * 4, trBox, t * 4, 4)
+        }
+        val out = ArrayList<FusedObject>(8)
+        for (t in 0 until MAX_TRACKS) {
+            if (!trActive[t]) continue
+            if (!trUsed[t] && (if (trSource[t] == SOURCE_FCW) adasNew else detNew)) trMiss[t]++
+            // satu hasil YOLO yang meleset tidak menghapus objek yang sudah mantap (kedip di 3D, peringatan terputus)
+            val maxMiss = if (trHits[t] >= MIN_HITS_VEL) 1 else 0
+            if (trMiss[t] > maxMiss || nowNs - trSeenNs[t] > COAST_NS) continue
+            val velOk = trHits[t] >= MIN_HITS_VEL
+            // posisi SEKARANG: gambar yang diolah YOLO sudah berumur 0,1–0,4 s
+            val dt = if (velOk) ((nowNs - trSeenNs[t]) / 1e9f).coerceIn(0f, 1f) else 0f
+            val y = (ky.pos[t] + ky.vel[t] * dt).coerceAtLeast(MIN_RANGE_M)
+            val x = kx.pos[t] + kx.vel[t] * dt
+            val o = t * 4
             val cls = trClass[t]
-            val y = ky.pos[t]
             out.add(
                 FusedObject(
                     id = trId[t],
                     classId = cls,
                     className = CLASS_NAMES.getOrElse(cls) { "object" },
-                    confidence = obConf[i],
-                    bbox = BBox(obBox[o], obBox[o + 1], obBox[o + 2], obBox[o + 3]),
-                    position = PointF(kx.pos[t], y),
+                    confidence = trConf[t],
+                    bbox = BBox(trBox[o], trBox[o + 1], trBox[o + 2], trBox[o + 3]),
+                    position = PointF(x, y),
                     distanceM = y,
-                    relativeSpeedKmh = if (trHits[t] >= MIN_HITS_VEL) ky.vel[t] * 3.6f else 0f,
-                    source = obSource[i],
-                    isValid = y > 0f
+                    relativeSpeedKmh = if (velOk) ky.vel[t] * 3.6f else 0f,
+                    source = trSource[t],
+                    isValid = ky.pos[t] > 0f
                 )
             )
         }
@@ -312,21 +355,38 @@ class PerceptionFusion {
     // ------------------------------------------------------------------
     // FCW berbasis TTC
     // ------------------------------------------------------------------
+    private var egoDecel = 0f       // m/s², + = melambat
+    private var egoRefMs = 0f
+    private var egoRefNs = 0L
+
+    /** Perlambatan mobil sendiri dari kecepatan GPS/OBD (selisih ≥ 0,9 s: GPS HP hanya 1 Hz). */
+    private fun updateEgoDecel(vMs: Float, nowNs: Long) {
+        val dt = (nowNs - egoRefNs) / 1e9f
+        if (dt < 0.9f) return
+        egoDecel = if (egoRefNs == 0L || dt > 3f) 0f else (egoRefMs - vMs) / dt
+        egoRefMs = vMs
+        egoRefNs = nowNs
+    }
+
     private fun ttcAlert(objects: List<FusedObject>, egoSpeedKmh: Float): Int {
+        hazard = false
         if (egoSpeedKmh < FCW_MIN_SPEED_KMH) return 0
         // Koridor jalur mobil sendiri (bukan selebar lajur): motor/mobil parkir di samping tidak memicu.
         val half = min(cal.laneWidthM / 2f, cal.vehicleWidthM / 2f + CORRIDOR_MARGIN_M)
-        val ttcWarn = when (fcwSensitivity) { 2 -> 3.2f; 1 -> TTC_WARN_S; else -> 2.2f }
-        val ttcCrit = when (fcwSensitivity) { 2 -> 1.8f; 1 -> TTC_CRITICAL_S; else -> 1.3f }
+        val ttcWarn = when (fcwSensitivity) { 2 -> 4.0f; 1 -> 3.6f; else -> 3.2f }
+        val ttcCrit = when (fcwSensitivity) { 2 -> 2.1f; 1 -> 1.9f; else -> 1.7f }
+        val needWarn = when (fcwSensitivity) { 2 -> 2.2f; 1 -> 2.6f; else -> 3.0f }
+        val needCrit = when (fcwSensitivity) { 2 -> 4.0f; 1 -> 4.5f; else -> 5.0f }
         var level = 0
         for (o in objects) {
             if (!o.isValid || abs(o.position.x) > half || o.confidence < FCW_MIN_CONF) continue
             if (!isVehicle(o.classId) && o.classId != CLASS_PERSON) continue
             val closingMs = -o.relativeSpeedKmh / 3.6f
+            if (closingMs > 1f && o.distanceM < HAZARD_TTC_S * closingMs) hazard = true
             if (o.distanceM < CRITICAL_DIST_M) {
-                // Sangat dekat: kritis hanya bila benar-benar MENDEKAT; kalau sekadar beriringan (motor di depan
-                // saat macet) cukup waspada.
-                level = if (closingMs > CRITICAL_CLOSING_MS) 2 else max(level, 1)
+                // Sangat dekat = minimal waspada; kritis tetap ditentukan perlambatan yang dibutuhkan (di bawah), supaya
+                // merayap berhenti di belakang mobil atau beriringan saat macet tidak berbunyi "REM!".
+                level = max(level, 1)
             } else if (egoSpeedKmh >= HEADWAY_MIN_KMH && isVehicle(o.classId) &&
                 o.distanceM / (egoSpeedKmh / 3.6f) < HEADWAY_WARN_S) {
                 // ADAS Mobile: pemantau jarak (headway) — terlalu menempel walau tidak sedang mendekat
@@ -334,8 +394,13 @@ class PerceptionFusion {
             }
             if (level < 2 && closingMs > 0.5f) {
                 val ttc = o.distanceM / closingMs
-                if (ttc < ttcCrit && closingMs >= CRITICAL_CLOSING_MS) level = 2
-                else if (ttc < ttcWarn) level = max(level, 1)
+                // Perlambatan yang dibutuhkan setelah waktu reaksi: berhenti normal di belakang mobil lain (±1,5–2 m/s²)
+                // punya TTC pendek juga, tetapi tidak perlu diperingatkan. Pengemudi yang sudah mengerem tidak lagi
+                // butuh waktu reaksi.
+                val room = o.distanceM - STOP_GAP_M - closingMs * (if (egoDecel >= BRAKING_MS2) 0f else REACTION_S)
+                val need = if (room > 0.1f) closingMs * closingMs / (2f * room) else Float.MAX_VALUE
+                if (ttc < ttcCrit && need > needCrit && closingMs >= CRITICAL_CLOSING_MS) level = 2
+                else if (ttc < ttcWarn && need > needWarn) level = max(level, 1)
             }
             if (level == 2) break
         }
@@ -368,22 +433,29 @@ class PerceptionFusion {
         /** Gerbang asosiasi melebar dengan jarak (estimasi jauh lebih bergetar). */
         private const val GATE_PER_M = 0.05f
         /** Deviasi percepatan relatif (m/s²): pengereman keras ~6, lateral (pindah lajur) lebih kecil. */
-        private const val LON_ACCEL_SIGMA = 4f
+        private const val LON_ACCEL_SIGMA = 5f
         private const val LAT_ACCEL_SIGMA = 1.5f
         /** Jumlah update minimal sebelum kecepatan relatif dipercaya (TTC/HUD). */
         const val MIN_HITS_VEL = 3
-        private const val TRACK_TIMEOUT_NS = 800_000_000L
+        private const val TRACK_TIMEOUT_NS = 1_200_000_000L
+        /** Umur maksimum pengukuran terakhir untuk objek yang masih ditampilkan / dinilai. */
+        private const val COAST_NS = 1_000_000_000L
+        private const val MIN_RANGE_M = 0.3f
+        private const val HAZARD_TTC_S = 6f
+        /** Jarak henti yang wajar di belakang kendaraan lain & waktu reaksi pengemudi. */
+        private const val STOP_GAP_M = 1.5f
+        private const val REACTION_S = 0.7f
+        private const val BRAKING_MS2 = 1f
+        private const val MAX_EGO_DECEL = 6f
         private const val FCW_IOU_MIN = 0.3f
         private const val MAX_LANE_RANGE_M = 80f
         private const val FCW_MIN_SPEED_KMH = 15f
-        private const val TTC_WARN_S = 2.7f
         /** Jarak waktu ke kendaraan depan di bawah ini (≥ [HEADWAY_MIN_KMH]) = waspada "jaga jarak". */
         private const val HEADWAY_WARN_S = 0.8f
         private const val HEADWAY_MIN_KMH = 40f
-        private const val TTC_CRITICAL_S = 1.5f
         private const val CRITICAL_DIST_M = 4f
-        /** Kecepatan mendekat minimum (m/s, ±5 km/h) untuk "REM!"; di bawah ini paling tinggi waspada. */
-        private const val CRITICAL_CLOSING_MS = 1.5f
+        /** Kecepatan mendekat minimum (m/s, 9 km/h) untuk "REM!"; di bawah ini paling tinggi waspada. */
+        private const val CRITICAL_CLOSING_MS = 2.5f
         /** Setengah lebar mobil + ini = setengah koridor FCW (m). */
         private const val CORRIDOR_MARGIN_M = 0.4f
         /** Deteksi YOLO yang ragu tidak boleh memicu peringatan. */
@@ -396,11 +468,11 @@ class PerceptionFusion {
             "person", "car", "truck", "bus", "motorcycle", "bicycle", "traffic_light", "stop_sign"
         )
 
-        /** Deviasi ukur jarak maju (m): monokular YOLO ~6%, radar-like vendor FCW/fused lebih baik. */
+        /** Deviasi ukur jarak maju (m): YOLO ±3,5 % antar-hasil (galat tetap kalibrasi tidak memengaruhi kecepatan), vendor FCW. */
         fun rangeSigma(source: Int, y: Float): Float = when (source) {
             SOURCE_FUSED -> 0.3f + 0.03f * y
             SOURCE_FCW -> 0.4f + 0.04f * y
-            else -> 0.5f + 0.06f * y
+            else -> 0.3f + 0.035f * y
         }
 
         fun lateralSigma(y: Float): Float = 0.15f + 0.02f * y

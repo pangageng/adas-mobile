@@ -31,9 +31,11 @@ class KalmanCvBank(capacity: Int, private val accelSigma: Float) {
         qScale[i] = 1f
     }
 
-    fun predict(i: Int, dt: Float) {
+    /** @param accel percepatan relatif yang sudah diketahui (mobil sendiri mengerem), m/s². */
+    fun predict(i: Int, dt: Float, accel: Float = 0f) {
         if (dt <= 0f) return
-        pos[i] += vel[i] * dt
+        pos[i] += vel[i] * dt + accel * dt * dt / 2f
+        vel[i] += accel * dt
         // P = F P Fᵀ + Q,  F = [1 dt; 0 1]
         val a2 = accelSigma * accelSigma * qScale[i]
         val dt2 = dt * dt

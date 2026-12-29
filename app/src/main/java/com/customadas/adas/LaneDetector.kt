@@ -18,7 +18,10 @@ import kotlin.math.roundToInt
  *    Jadi setiap kandidat memilih (xh, X) di Hough kecil (xh ±10 % lebar, X 0,1 m). Puncak X < 0
  *    = garis kiri, X > 0 = garis kanan.
  * 3. Inlier dari puncak dirapikan dengan kuadrat terkecil, lalu dihaluskan antar-frame (EMA) dan
- *    harus terlihat beberapa frame berturut-turut sebelum dianggap kredibel.
+ *    harus terlihat beberapa frame berturut-turut sebelum dianggap kredibel. Lompatan > [JUMP_M] dalam satu
+ *    frame diabaikan kecuali bertahan [JUMP_FRAMES] frame.
+ * 4. Kedua garis digambar melewati SATU titik hilang (perpotongan keduanya, dihaluskan lambat). Dulu tiap sisi
+ *    punya titik hilang sendiri: HP mengangguk sedikit → ujung jauh kedua garis berayun berlawanan arah.
  *
  * Output: [left]/[right] (titik piksel frame, sama seperti format vendor) dan [leftX]/[rightX]
  * (posisi lateral garis dalam meter dari kamera, + = kanan). NaN = tidak ada.
@@ -41,6 +44,7 @@ class LaneDetector(
 
     fun reset() {
         lState.reset(); rState.reset()
+        vpX = Float.NaN; vpY = Float.NaN
     }
 
     // --- kandidat (pre-allocated) ---
@@ -59,11 +63,17 @@ class LaneDetector(
         var yMin = 0f              // rentang baris yang benar-benar terlihat
         var hits = 0               // frame berturut-turut terdeteksi
         var misses = 0
-        fun reset() { x = Float.NaN; xh = Float.NaN; hits = 0; misses = 0 }
+        var jumps = 0              // frame berturut-turut dengan posisi yang melompat
+        var rawM = 0f              // hasil fit frame ini, sebelum dihaluskan
+        var rawXh = 0f
+        fun reset() { x = Float.NaN; xh = Float.NaN; hits = 0; misses = 0; jumps = 0 }
         val credible get() = hits >= MIN_HITS && !x.isNaN()
     }
     private val lState = Side()
     private val rState = Side()
+    // titik hilang bersama (px), NaN = belum ada; kemiringan mentah frame ini untuk menghitungnya
+    private var vpX = Float.NaN
+    private var vpY = Float.NaN
 
     /** Posisi lateral garis kiri/kanan (m, + kanan dari kamera), NaN bila tidak kredibel. */
     val leftX: Float get() = if (lState.credible) lState.x else Float.NaN
@@ -94,7 +104,7 @@ class LaneDetector(
             if (w < MIN_LANE_W || w > MAX_LANE_W) {
                 // buang sisi yang lebih baru/lemah
                 if (lState.hits <= rState.hits) miss(lState) else miss(rState)
-            }
+            } else if (lState.jumps == 0 && rState.jumps == 0) updateVanishing()
         }
         left = toLane(lState)
         right = toLane(rState)
@@ -212,7 +222,10 @@ class LaneDetector(
         if (sign < 0 && xm > -MIN_ABS_X) { miss(st); return false }
         if (sign > 0 && xm < MIN_ABS_X) { miss(st); return false }
 
+        st.rawM = m; st.rawXh = xh
         if (st.hits > 0 && !st.x.isNaN()) {
+            if (abs(xm - st.x) > JUMP_M && ++st.jumps < JUMP_FRAMES) return true
+            st.jumps = 0
             st.x += SMOOTH * (xm - st.x)
             st.xh += SMOOTH * (xh - st.xh)
             st.yMin += SMOOTH * (yMin - st.yMin)
@@ -222,6 +235,17 @@ class LaneDetector(
         st.hits = min(st.hits + 1, 1000)
         st.misses = 0
         return true
+    }
+
+    /** Perpotongan kedua garis pada frame ini → titik hilang bersama (EMA lambat, menyaring anggukan HP). */
+    private fun updateVanishing() {
+        val dm = rState.rawM - lState.rawM
+        if (dm < 0.5f) return
+        val dy = (lState.rawXh - rState.rawXh) / dm
+        val x = lState.rawXh + lState.rawM * dy
+        if (abs(dy) > height * VP_MAX_DY || abs(x - centerPx) > width * XH_SPAN * 1.5f) return
+        if (vpX.isNaN()) { vpX = x; vpY = horizonPx + dy }
+        else { vpX += VP_SMOOTH * (x - vpX); vpY += VP_SMOOTH * (horizonPx + dy - vpY) }
     }
 
     private fun miss(st: Side) {
@@ -238,7 +262,7 @@ class LaneDetector(
         var j = 0
         for (i in 0 until LANE_POINTS) {
             val yy = yBot + (yTop - yBot) * i / (LANE_POINTS - 1)
-            pts[j++] = st.xh + m * (yy - horizonPx)
+            pts[j++] = if (vpX.isNaN()) st.xh + m * (yy - horizonPx) else vpX + m * (yy - vpY)
             pts[j++] = yy
         }
         return LaneInfo(1, pts)
@@ -266,6 +290,11 @@ class LaneDetector(
         const val MIN_SPAN = 0.08f
         const val INLIER_MIN_PX = 4f
         const val SMOOTH = 0.5f
+        const val JUMP_M = 0.35f
+        const val JUMP_FRAMES = 3
+        /** ±1 s pada 12 Hz. */
+        const val VP_SMOOTH = 0.08f
+        const val VP_MAX_DY = 0.12f
         const val MIN_HITS = 3
         const val MAX_MISSES = 6
         const val MIN_LANE_W = 2.2f

@@ -27,6 +27,8 @@ class HeatPolicyTest {
         }
         assertEquals(2, HeatPolicy.yoloEvery(Level.NORMAL, true, true))
         assertEquals(1, HeatPolicy.yoloEvery(Level.NORMAL, true, false))
+        // ada bahaya di depan → deteksi lebih sering, sepanas apa pun
+        for (l in Level.values()) assertTrue(HeatPolicy.yoloEvery(l, true, true, hazard = true) < HeatPolicy.yoloEvery(l, true, true))
         assertEquals(15, HeatPolicy.renderFps(Level.NORMAL, true, true))
         assertEquals(10, HeatPolicy.renderFps(Level.CRITICAL, true, true))
     }

@@ -35,7 +35,8 @@ import java.util.TimeZone
  * kartu belokan dari navigasi Lajur (OSM atau Google Maps/Waze), dan status ADAS bila tidak bernavigasi.
  *
  * Peringatan tabrakan/keluar lajur: suara dari HP (sudah lewat audio mobil) + efek di 3D (sorot merah mobil depan,
- * garis lajur berkedip). Teks status ikut berganti ("REM!") tanpa menutupi jalan.
+ * garis lajur berkedip). Teks status ikut berganti ("REM!") tanpa menutupi jalan; saat bernavigasi "REM!" dan
+ * keluar lajur sebentar menggantikan kartu belokan. Peringatan diperiksa tiap [ALERT_TICK_MS], teks lain tiap detik.
  */
 class AdasNavScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
 
@@ -43,16 +44,23 @@ class AdasNavScreen(carContext: CarContext) : Screen(carContext), DefaultLifecyc
     private val surface = CarSurfaceRenderer(carContext, app)
     private val handler = Handler(Looper.getMainLooper())
     private var lastKey = ""
+    private var lastAlert = 0
+    private var ticks = 0
     private var carNavStarted = false
 
     private val carNav: CarNavigationManager get() = carContext.getCarService(CarNavigationManager::class.java)
 
     private val tick = object : Runnable {
         override fun run() {
-            val key = stateKey()
-            if (key != lastKey) { lastKey = key; invalidate() }
-            syncCarNavigation()
-            handler.postDelayed(this, TICK_MS)
+            val alert = alertKey()
+            val full = ++ticks % FULL_EVERY == 0
+            if (alert != lastAlert || full) {
+                val key = stateKey()
+                if (alert != lastAlert || key != lastKey) invalidate()
+                lastAlert = alert; lastKey = key
+            }
+            if (full) syncCarNavigation()
+            handler.postDelayed(this, ALERT_TICK_MS)
         }
     }
 
@@ -103,6 +111,17 @@ class AdasNavScreen(carContext: CarContext) : Screen(carContext), DefaultLifecyc
         } else "A${w.fcwAlertState}|${w.ldwAlertState}|$speed|${leadDistance()}|$dark|${surface.viewMode}"
     }
 
+    private fun alertKey(): Int {
+        val w = app.pipeline.latestWorld.get()
+        return w.fcwAlertState * 4 + w.ldwAlertState
+    }
+
+    /** Peringatan yang cukup penting untuk menggantikan kartu belokan ("jaga jarak" cukup lewat suara & 3D). */
+    private fun urgentWhileNavigating(): Boolean {
+        val w = app.pipeline.latestWorld.get()
+        return w.fcwAlertState >= 2 || w.ldwAlertState != 0
+    }
+
     private fun cameraDark() = app.settings.current.darkWarning && app.pipeline.cameraDark
 
     private fun leadDistance(): Int {
@@ -135,7 +154,7 @@ class AdasNavScreen(carContext: CarContext) : Screen(carContext), DefaultLifecyc
 
         val b = NavigationTemplate.Builder().setActionStrip(strip)
         val n = activeNav()
-        if (n != null) {
+        if (n != null && !urgentWhileNavigating()) {
             val icon = CarIcon.Builder(IconCompat.createWithBitmap(ManeuverBitmap.get(n.maneuver, Color.WHITE))).build()
             val step = Step.Builder(n.instruction)
                 .setManeuver(CarManeuver.Builder(carManeuver(n.maneuver)).setIcon(icon).build())
@@ -200,6 +219,7 @@ class AdasNavScreen(carContext: CarContext) : Screen(carContext), DefaultLifecyc
     }
 
     companion object {
-        private const val TICK_MS = 1000L
+        private const val ALERT_TICK_MS = 200L
+        private const val FULL_EVERY = 5
     }
 }

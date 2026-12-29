@@ -109,7 +109,7 @@ class CarSurfaceRenderer(
             val prefs = app.settings.current
             r.viewMode = viewMode
             r.lowPoly = app.thermal.level == ThermalMonitor.Level.CRITICAL   // sama dengan layar HP (Level.lowPoly)
-            r.setEgoPose(sp.lat, sp.lon, sp.bearingDeg, sp.gpsSpeedMs, sp.fixRealtimeNs)
+            r.setEgoPose(sp.lat, sp.lon, sp.bearingDeg, sp.gpsSpeedMs, sp.fixRealtimeNs, sp.yawDegS)
             r.trafficLightColor = app.pipeline.let {
                 if (System.nanoTime() - it.lightNs < 1_000_000_000L && !it.replay.isRunning) it.lightColor else 0
             }
@@ -126,6 +126,10 @@ class CarSurfaceRenderer(
                 r.palette = if (day) RenderPalette.DAY else RenderPalette.NIGHT
                 r.headlightsOn = !SunCalc.isDay(now, sp.lat, sp.lon)
                 r.mapSource = if (prefs.mapEnabled) app.mapRoads.latest else null
+                r.roadSource = app.mapRoads.limits
+                val cal = app.calibration.current()
+                r.laneWidthM = cal.laneWidthM
+                r.hfovDeg = cal.hfovDeg
                 r.tollSource = if (prefs.tollGates) app.mapRoads.tolls else null
             }
         }
